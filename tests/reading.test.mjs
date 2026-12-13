@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { listContext, postAddress } from '../src/reader-nav.js';
 import { pageNumber, pageURL } from '../src/reader-pages.js';
-import { categories, portals, readingOrigins } from '../src/shared.js';
+import { categories, homePages, portals, readingOrigins } from '../src/shared.js';
 import {
   defaults, editSaved, gallerySearch, highlights, infoLabel, keywords, matches,
   MAX_SAVED, ordered, postURL, preferences, rulesFor, thumbnailURL,
@@ -50,7 +50,7 @@ test('목록 이동은 검색어와 말머리를 유지하고 카테고리 주�
   assert.equal(pageURL(pageURL(search, 12), 1), search);
   assert.equal(pageNumber(pageURL(search, 12)), 12);
   assert.throws(() => pageURL(search, 0), RangeError);
-  for (const origin of categories.keys()) assert.equal(pageURL(origin + '/', 3), origin + '/');
+  for (const origin of homePages.keys()) assert.equal(pageURL(origin + '/', 3), origin + '/');
 });
 
 test('카테고리 여섯 곳에서만 읽기 범위를 확장하고 보이스리플은 게시글로 한정한다', async () => {

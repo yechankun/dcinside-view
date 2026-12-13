@@ -4,7 +4,7 @@ html[data-dcr-theme][data-dcr-portal] {
   &[data-dcr-portal=mall] :is(body,iframe.mainContents) {
     margin:0; border:0; min-width:0 !important; width:100%; height:100dvh; display:block; background:var(--paper);
   }
-  #top.dcwrap #container { max-width:calc(1210px + var(--gutter) * 2) !important; padding-bottom:44px }
+  #top.dcwrap #container { padding-bottom:44px }
   /* Some product search pages render their footer outside .dcwrap. */
   .dcfoot {
     background:var(--paper); color:var(--mute); border-color:var(--edge); margin-top:10px !important;

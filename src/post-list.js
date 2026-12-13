@@ -1,7 +1,7 @@
 import { compactPost } from './layout.js';
 import { pageNumber, readPages } from './reader-pages.js';
 import { matches, ordered, postURL, rulesFor, thumbnailURL } from './reading.js';
-import { categories } from './shared.js';
+import { homePages } from './shared.js';
 
 function address(link, base) {
   try { return postURL(base ? new URL(link.getAttribute('href'), base).href : link.href); }
@@ -134,10 +134,10 @@ export function feedSource(link) {
     if (realtime) return realtime;
   }
   const selector = feed.matches('.rtb-page') ? '.rtb-page' : feed.matches('.tab_container') ? '.tab_container' : '.left_content';
-  const category = categories.get(location.origin);
+  const category = link.closest('.recomImg, .recomTxt') && homePages.get(location.origin);
   return {
     list: location.href, label: category ? category + ' 개념글' : feed.closest('.rtb10')?.querySelector('.c-tab.on')?.textContent.trim() || '게시글',
-    feed: { selector, index: [...document.querySelectorAll(selector)].indexOf(feed) },
+    feed: { selector, index: [...document.querySelectorAll(selector)].indexOf(feed), recommendations: Boolean(category) },
     ...(category ? categoryPosts(feed) : { posts: feedPosts(feed) }),
   };
 }
@@ -227,7 +227,7 @@ export async function fetchPosts(source, settings, signal) {
   const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
   if (source.feed) {
     const feed = doc.querySelectorAll(source.feed.selector)[source.feed.index];
-    if (feed && categories.has(list.origin)) {
+    if (feed && source.feed.recommendations) {
       const result = categoryPosts(feed, list, source.requestedPage);
       if (!result.posts.length) throw new Error('Missing recommendations');
       return result;

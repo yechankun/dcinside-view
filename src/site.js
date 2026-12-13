@@ -1,8 +1,8 @@
 import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from './reading.js';
 
-import { compactPost, control, element, icon, listURL, mountLayout } from './layout.js';
+import { compactPost, control, element, icon, listURL, mountLayout, mountNavigation } from './layout.js';
 import { galleryRows, replaceRows } from './gallery-rows.js';
-import { categories, isReaderFrame, portals } from './shared.js';
+import { homePages, isReaderFrame, portals } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
@@ -11,12 +11,16 @@ import { beforeInsert, onPull } from './list-scroll.js';
 import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
 
 let unmount;
+let unmountNavigation;
+let waitingForHome;
 let reader;
 let restoreNight;
 let releasePaint;
 const pageURL = location.href;
 const embedded = isReaderFrame();
 const portal = portals.get(location.origin);
+const home = (location.pathname === '/' && homePages.has(location.origin)) ||
+  (location.hostname === 'gall.dcinside.com' && /^\/[mnp]\/?$/.test(location.pathname));
 const inMall = (portal === 'dccon' || portal === 'mall') && window !== top &&
   [...location.ancestorOrigins].every(origin => origin === 'https://mall.dcinside.com');
 const composing = location.hostname === 'gall.dcinside.com' &&
@@ -484,14 +488,38 @@ function theme() {
   root.toggleAttribute('data-dcr-compact', settings.compact);
 }
 
+function showPage() {
+  waitingForHome?.disconnect();
+  waitingForHome = undefined;
+  releasePaint?.();
+  releasePaint = undefined;
+}
+
+function startReader() {
+  if (reader) return;
+  reader = createReader((source, signal) => fetchPosts(source, settings, signal), notify);
+  document.addEventListener('click', trackLink, true);
+}
+
+// On the home pages the header is complete when #container starts.
+// A synchronous ad script in the sidebar can stall the rest of the HTML.
+// Leave footer-dependent controls (including alerts) for interactive.
+function showHome() {
+  if (!document.getElementById('container')?.matches('.dcwrap > #container')) return;
+  try {
+    theme();
+    unmountNavigation ||= mountNavigation();
+    startReader();
+  } finally {
+    showPage();
+  }
+}
+
 function apply(next) {
   try {
     updatePage(next);
   } finally {
-    if (!next?.settings?.enabled || document.readyState !== 'loading') {
-      releasePaint?.();
-      releasePaint = undefined;
-    }
+    if (!next?.settings?.enabled || document.readyState !== 'loading') showPage();
   }
 }
 
@@ -510,6 +538,8 @@ function updatePage(next) {
     restoreNight = undefined;
     unmount?.();
     unmount = undefined;
+    unmountNavigation?.();
+    unmountNavigation = undefined;
     previousList = null;
     cancelAnimationFrame(scheduled);
     scheduled = 0;
@@ -525,18 +555,25 @@ function updatePage(next) {
   }
   if (next.context) previousList = next.context;
   theme();
-  if (document.readyState === 'loading') return;
-  // Only the shared navigation and styles belong on an editing page.
-  // Never interpret a pasted table, a link or a draft as gallery content.
-  if (composing || portal) {
-    unmount ||= mountLayout();
+  if (document.readyState === 'loading') {
+    if (home && !waitingForHome && !unmountNavigation) {
+      waitingForHome = new MutationObserver(showHome);
+      waitingForHome.observe(document, { childList:true, subtree:true });
+      showHome();
+    }
     return;
   }
-  if (!embedded && !unmount) {
-    unmount = mountLayout();
-    reader = createReader((source, signal) => fetchPosts(source, settings, signal), notify);
-    document.addEventListener('click', trackLink, true);
+  if (!embedded) {
+    unmountNavigation ||= mountNavigation();
+    unmount ||= mountLayout();
   }
+  // Only the shared navigation and styles belong on an editing page.
+  // Never interpret a pasted table, a link or a draft as gallery content.
+  if (composing || portal) return;
+  if (!embedded) startReader();
+  // Home feeds are read on click. Their directories and ads never need a
+  // board row scan or a document-wide observer.
+  if (home) return;
   for (const controller of controllers.values()) {
     if (previous?.fold !== settings.fold) controller.fold = settings.fold;
     controller.update();
@@ -554,9 +591,8 @@ async function refresh() {
   if (current === revision) apply(response?.ok ? response : null);
 }
 
-const supported = composing || portal || location.hostname === 'search.dcinside.com' ||
-  ((location.hostname === 'www.dcinside.com' || categories.has(location.origin)) && location.pathname === '/') ||
-  (location.hostname === 'gall.dcinside.com' && /^\/(?:[mnp]\/?|(?:(?:mgallery|mini|person)\/)?board\/(?:lists|view)\/?)?$/.test(location.pathname));
+const supported = home || composing || portal || location.hostname === 'search.dcinside.com' ||
+  (location.hostname === 'gall.dcinside.com' && /^\/(?:(?:mgallery|mini|person)\/)?board\/(?:lists|view)\/?$/.test(location.pathname));
 
 if (window === top ? supported : inMall || (embedded && postURL(pageURL))) {
   if (embedded) frameControls();

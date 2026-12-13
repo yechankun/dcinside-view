@@ -8,6 +8,11 @@ export const categories = new Map([
   ['https://travel.dcinside.com', '여행/음식/생물'],
   ['https://hobby.dcinside.com', '취미/생활'],
 ]);
+export const homePages = new Map([
+  ['https://www.dcinside.com', '홈'],
+  ['https://gall.dcinside.com', '전체 갤러리'],
+  ...categories,
+]);
 export const readingOrigins = [
   'https://gall.dcinside.com', 'https://www.dcinside.com', 'https://search.dcinside.com', ...categories.keys(),
 ];

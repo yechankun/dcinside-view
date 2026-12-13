@@ -94,7 +94,7 @@ html[data-dcr-theme] {
     transform:scale(.88); transform-origin:left center;
   }
   [data-dcr-rail] .dclogo:not(:has(.logo_img)) {
-    width:300px !important; height:100px !important; margin:-38px 0 -13px -2px !important; transform:scale(.69);
+    width:300px !important; height:100px !important; margin:-42px 0 -9px 6px !important; transform:scale(.69);
   }
   [data-dcr-rail] :is(.logo_img2,.gall_exposure,.gnb_area,.gnb_list>li:nth-child(n+5),.darkmodebox,.area_links li:not(:has(.btn_top_loginout))) { display:none !important }
   [data-dcr-rail] .wrap_search { position:relative !important; inset:auto !important; margin:0 !important; padding:0; width:100% !important; height:auto !important; z-index:1010 }
@@ -115,10 +115,11 @@ html[data-dcr-theme] {
   }
   [data-dcr-rail] .bnt_search::before { content:""; position:absolute; width:10px; height:10px; border:1.75px solid currentColor; border-radius:50%; transform:translate(-2px,-2px) }
   [data-dcr-rail] .bnt_search::after { content:""; width:7px; height:1.75px; background:currentColor; transform:translate(5px,5px) rotate(45deg) }
-  [data-dcr-rail] .top_search .btn_visit {
-    position:absolute; left:0; top:44px; height:24px; background:none !important; width:auto; color:var(--mute) !important; font-size:12px;
+  [data-dcr-rail] > .btn_visit {
+    position:static; text-align:left; width:100%; height:auto; margin-top:19px; padding:16px 7px; border-top:1px solid var(--edge);
+    background:none !important; color:var(--mute) !important; font-size:12px;
   }
-  [data-dcr-rail] .wrap_search:has(.btn_visit) { padding-bottom:28px }
+  [data-dcr-rail] > .btn_visit:hover { color:var(--accent) !important }
   [data-dcr-rail] .gnb_list > li {
     display:block; position:relative; float:none !important; width:auto !important; height:auto !important;
     padding:0 !important; margin:0 !important; background:none !important; line-height:1 !important;
@@ -668,9 +669,23 @@ html[data-dcr-theme] {
   .dcwrap .sch_result_list li .sub_txt { color:var(--mute) !important; font-size:13px; font-weight:500; text-decoration:none }
   .dcwrap .sch_result_list li[data-dcr-interest]::before { position:absolute; left:-15px; top:28px; background:var(--accent); content:""; width:6px; height:6px; border-radius:50% }
   .dcwrap .sch_result_list [data-dcr-bookmark] { top:16px; transform:none }
-  .dcwrap .main_content { max-width:1070px; margin:auto; display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:42px }
-  .dcwrap .main_content .left_content { width:auto; min-width:0 }
+  /* Reserve the same columns while the rest of a directory is streaming.
+     DC's later .category_listwrap and clearfix must not add a grid row. */
+  .dcwrap #container:is(:has(> .dcr-categories),.gallmain) > :is(.main_content,article.clear) {
+    display:grid; grid-template-columns:minmax(0,1fr) 300px; column-gap:clamp(22px,2.3vw,42px);
+    width:100% !important; margin:0;
+    &::after, &::before { content:none }
+    & > :is(.left_content,.right_content) { width:100% !important; min-width:0; float:none; box-sizing:border-box; margin:0 }
+    & > .left_content { grid-area:1/1 }
+    & > .right_content { grid-area:1/2 }
+    @media (max-width:1040px) {
+      display:block;
+      & > .right_content { margin:28px 0; max-width:100% }
+      & > .right_content .rightbanner { display:none }
+    }
+  }
   .dcwrap .main_content .rtb10 { max-width:100%; margin:0 auto 20px; background:var(--paper) }
+  .dcwrap .main_content .leftbanner { max-width:100%; overflow:hidden }
   .dcwrap .main_content :is(.th-img,.thumb,img) { border-radius:4px }
   .dcwrap .rtb-page .rows :is(li,.row) { border-color:var(--line) !important }
   .dcwrap .rtb-page .rows .row { padding-block:8px }
@@ -697,22 +712,55 @@ html[data-dcr-theme] {
   .dcwrap :is(.cate_wrap,.hot_gall_box,.section_cate,.cate_box,.cont_list) { background-color:var(--paper) !important }
   .dcwrap .login_wrap .input_box input { color:var(--ink) !important }
   .dcwrap #container:not(.listwrap)>article>.left_content { background:var(--paper) !important }
-  .dcwrap #container:has(> .category_listwrap) { max-width:calc(1050px + var(--gutter) * 2); overflow:auto }
+  .dcwrap #container > .category_listwrap {
+    width:100%; max-width:100%;
+    & > section { min-width:1050px; width:100% }
+    .cate_wrap, .cate_box { width:100%; box-sizing:border-box }
+    .cate_box { display:flex }
+    .cate_box > .section_cate {
+      display:flex; flex:auto; flex-wrap:wrap; align-content:flex-start; min-width:0;
+      & > .cate_tit { flex:0 0 100%; box-sizing:border-box }
+      /* The nonzero basis keeps even the first column below the title.
+         DC still controls which columns are visible on each page. */
+      & > .cate { flex:1 1 1px; min-width:0; width:auto }
+      .cate :is(ul,li,li > a) { width:auto !important; min-width:0; max-width:100%; box-sizing:border-box }
+      .cate li > a { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+      .under_paging { width:100% }
+    }
+    @media (max-width:1100px), (1240px < width <= 1360px) { overflow-x:auto; scrollbar-width:thin }
+  }
+  .dcwrap #container .mgall_list_wrap {
+    display:grid; grid-template-columns:minmax(0,1fr) 308px;
+    &::after { content:none }
+    .hot_mgall_box { width:auto; float:none }
+    .new_magll_box { position:relative; width:auto; inset:auto }
+    .up_mgall_box { grid-column:1/-1 }
+    @media (max-width:740px) { display:block }
+  }
+  .dcwrap #container :is(.hot_gall,.hot_minigall,.hot_mgall) .rank_list_box {
+    display:flex; width:auto;
+    &::after { content:none }
+    & > .rank_list {
+      flex:1; width:auto !important; min-width:0; padding-right:8px;
+      li { width:auto; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+    }
+  }
 
   /* Category portals share a pair of native, synchronised recommendation
      lists. Leave slide visibility and gallery directory controls to DC. */
   .dcwrap #container:has(> .dcr-categories) {
     .dcr-categories {
+      --font:system-ui,"Malgun Gothic",sans-serif;
       display:flex; align-items:baseline; gap:clamp(16px,2vw,32px); overflow:auto;
       margin:0 0 26px; border-bottom:1px solid var(--line); scrollbar-width:thin;
     }
     .dcr-categories a {
       flex:none; padding:0 0 13px; color:var(--mute) !important; border-bottom:2px solid transparent;
-      text-decoration:none; font:600 15px/1.5 var(--font);
+      text-decoration:none; font:600 15px/1.5 var(--font); letter-spacing:-.3px;
     }
     .dcr-categories a:hover, .dcr-categories a[aria-current] { color:var(--accent) !important }
     .dcr-categories a[aria-current] { border-color:currentColor }
-    .left_content .cont_head { height:40px; border-bottom:1px solid var(--edge) !important }
+    .left_content .cont_head:has(.recomTit) { height:40px; border-bottom:1px solid var(--edge) !important }
     .left_content .recomTit { color:var(--ink) !important; font:700 19px/1.3 var(--font); text-decoration:none }
     .left_content :is(.recomImg,.recomTxt) {
       height:auto; width:100%; margin:0; padding:4px 0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
@@ -740,19 +788,15 @@ html[data-dcr-theme] {
     }
     .recomTxt li > a > strong { color:var(--mute) !important; font-weight:500 }
     .recomTxt li > a:hover, .recomImg li > a:hover .tit { color:var(--accent) !important }
-    .hotcate_list .top_cate_wrap { border-color:var(--line) !important; background:var(--paper) !important }
-    @media (max-width:1100px), (1240px < width <= 1360px) {
-      & > article.clear { display:flex; flex-direction:column; gap:18px; align-items:center }
-      & > article.clear::after { content:none }
-      & > article.clear > .left_content { max-width:100% }
-      & > article.clear > .right_content .rightbanner { display:none }
-      & > article.category_listwrap, .left_content > :is(.hotcate_list,.allandrank) { overflow-x:auto; max-width:100%; scrollbar-width:thin }
-      .category_listwrap > .cate_gall_box { min-width:1050px }
-    }
+    .hotcate_list { display:flex; gap:10px }
+    .hotcate_list::after { content:none }
+    .hotcate_list .hot_gall_box { flex:1; min-width:0 }
+    .hotcate_list .hot_gall { width:auto }
+    .hotcate_list .top_cate_wrap { flex:none; border-color:var(--line) !important; background:var(--paper) !important }
     @media (max-width:780px) {
       .left_content :is(.recomImg,.recomTxt) { grid-template-columns:minmax(0,1fr) }
-      .left_content .hotcate_list { display:flex; gap:10px }
-      .hotcate_list > * { flex:none }
+      .hotcate_list { overflow-x:auto; scrollbar-width:thin }
+      .hotcate_list .hot_gall_box { min-width:490px }
     }
   }
 
@@ -784,7 +828,7 @@ html[data-dcr-theme] {
     #top.dcwrap #container { padding-top:12px }
   }
   @media (max-width:1040px) {
-    #container.listwrap,.dcwrap .integrate_sch .group,.dcwrap .main_content { display:block }
+    #container.listwrap,.dcwrap .integrate_sch .group { display:block }
     .dcwrap .listwrap > .right_content,.dcwrap .integrate_sch .right_content { float:none !important; margin:32px 0 !important; width:100% !important }
     .dcwrap .integrate_sch .center_content { width:100% !important }
     .dcwrap .page_head .gall_issuebox { white-space:normal }

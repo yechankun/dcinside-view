@@ -1,5 +1,5 @@
 import { control, element } from './layout.js';
-import { categories } from './shared.js';
+import { homePages } from './shared.js';
 
 const searchPath = /^\/post\/(?:p\/(\d+)\/)?/;
 
@@ -17,7 +17,7 @@ export function pageURL(list, page) {
   if (page === pageNumber(list)) return list;
   if (!Number.isSafeInteger(page) || page < 1) throw new RangeError('Invalid page');
   const url = new URL(list);
-  if (categories.has(url.origin) || url.origin === 'https://www.dcinside.com') return list;
+  if (url.pathname === '/' && homePages.has(url.origin)) return list;
   if (url.hostname === 'search.dcinside.com') {
     url.pathname = url.pathname.replace(searchPath, page === 1 ? '/post/' : '/post/p/' + page + '/');
   } else {

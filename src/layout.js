@@ -1,5 +1,5 @@
 import { postURL, thumbnailURL } from './reading.js';
-import { categories } from './shared.js';
+import { homePages } from './shared.js';
 
 const glyphs = {
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -98,6 +98,7 @@ function navigation(root, undo) {
     chrome.runtime.sendMessage({ type: 'OPEN_SAVED' }).catch(() => {});
   };
   rail.append(saved);
+  move(header.querySelector('.btn_visit'), rail, undo);
   move(root.querySelector(':scope > .visit_bookmark'), rail, undo);
   const bottom = element('div', '', 'dcr-rail-end');
   bottom.append(secondary);
@@ -176,10 +177,10 @@ function galleryIntro(root, undo) {
 
 function categoryMenu(root, undo) {
   const main = root.querySelector('#container');
-  if (!categories.has(location.origin) || !main) return;
+  if (!main || location.pathname !== '/' || !homePages.has(location.origin)) return;
   const nav = element('nav', '', 'dcr-categories');
   nav.setAttribute('aria-label', '갤러리 카테고리');
-  for (const [origin, name] of categories) {
+  for (const [origin, name] of homePages) {
     const link = element('a', name);
     link.href = origin + '/';
     if (origin === location.origin) link.setAttribute('aria-current', 'page');
@@ -318,14 +319,21 @@ function stackNotices(undo) {
   });
 }
 
+export function mountNavigation() {
+  const root = document.querySelector('.dcwrap');
+  if (!root) return;
+  const undo = [];
+  navigation(root, undo);
+  categoryMenu(root, undo);
+  return () => { for (const restore of undo.reverse()) restore(); };
+}
+
 export function mountLayout() {
   const undo = [];
   stackNotices(undo);
   const root = document.querySelector('.dcwrap');
   if (root) {
-    navigation(root, undo);
     portalHeader(root, undo);
-    categoryMenu(root, undo);
     galleryIntro(root, undo);
     // DC clears the guest password label after DOMContentLoaded.
     const password = root.querySelector('#write_wrap > form > .clear > fieldset .input_infotxt > #password[type=password]:not([placeholder])');

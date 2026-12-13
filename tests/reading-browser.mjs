@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
-import { categories } from '../src/shared.js';
+import { homePages } from '../src/shared.js';
 
 const directory = fileURLToPath(new URL('../extension', import.meta.url));
 const executablePath = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() :
@@ -539,6 +539,55 @@ async function checkPagination() {
   await page.close();
 }
 
+async function checkDirectoryPaint() {
+  const page = await context.newPage();
+  const geometry = new Map();
+  for (const host of ['gall', 'www', 'game']) {
+    const url = 'https://' + host + '.dcinside.com/';
+    const main = host === 'www';
+    const wait = Promise.withResolvers();
+    const script = url + 'sidebar.js';
+    const content = '<section class="left_content">목록</section><section class="right_content">로그인</section>';
+    await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8',
+      body:'<!doctype html><style>.left_content{width:728px;float:left}.right_content{width:' +
+        (main ? '250' : '300') + 'px;float:right}</style><div class="dcwrap" id="top">' + navigation + '<main id="container">' +
+        (main ? '<div class="main_content">' + content + '</div>' : '<article class="clear">' + content + '</article>') +
+        '<script src="' + script + '"></script></main></div><div id="alarm-popup-tmpl"></div>' }));
+    await page.route(script, async route => {
+      await wait.promise;
+      await route.abort('blockedbyclient');
+    });
+    try {
+      await page.goto(url, { waitUntil:'commit' });
+      await page.waitForFunction(() => document.querySelector('#dcr-rail') &&
+        document.querySelector('.left_content') && getComputedStyle(document.body).opacity === '1');
+      assert.deepEqual(await page.evaluate(() => [
+        document.readyState, !!document.querySelector('#top > .dcheader, [data-dcr-boot], link[rel=expect]'),
+        document.querySelector('.dcr-categories a[aria-current]')?.href,
+      ]), ['loading', false, url]);
+      for (const width of [1920, 1290]) {
+        await page.setViewportSize({ width, height:900 });
+        const positions = await page.evaluate(() =>
+          ['.gnb_list', '.dcr-categories', '.left_content', '.right_content'].map(selector => {
+            const { x, y, width } = document.querySelector(selector).getBoundingClientRect();
+            return [x, y, width];
+          }));
+        assert.equal(positions[2][0], positions[1][0]);
+        assert.equal(positions[2][1], positions[3][1]);
+        assert.ok(positions[2][0] + positions[2][2] < positions[3][0]);
+        if (!geometry.has(width)) geometry.set(width, positions);
+        assert.deepEqual(positions, geometry.get(width));
+      }
+    } finally { wait.resolve(); }
+    await page.waitForLoadState('load');
+    assert.equal(await page.locator('#dcr-rail').count(), 1);
+    assert.equal(await page.locator('.dcr-categories').count(), 1);
+    await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div class="alarmPopup fixed">댓글</div>'));
+    await page.waitForSelector('.dcr-notices .alarmPopup');
+  }
+  await page.close();
+}
+
 async function checkCategories() {
   const page = await context.newPage();
   const item = (n, image, hidden) => '<li' + (hidden ? ' style="display:none"' : '') + '><a href="' + link(n) + '">' +
@@ -550,18 +599,19 @@ async function checkCategories() {
     '<ul class="recomImg">' + item(1, true) + item(3, true, true) + '</ul>' +
     '<ul class="recomTxt">' + item(2, false) + item(4, false, true) + '</ul>' +
     '</section></article></main></div>';
-  for (const [origin, name] of categories) {
+  for (const [origin, name] of homePages) {
+    if (origin === 'https://www.dcinside.com') continue;
     const url = origin + '/';
     await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body:portal }));
     await page.goto(url);
     await page.waitForSelector('[data-dcr-rail]');
     assert.equal(await page.textContent('.dcr-categories a[aria-current]'), name);
-    assert.equal(await page.locator('.dcr-categories a').count(), 6);
+    assert.deepEqual(await page.locator('.dcr-categories a').evaluateAll(links => links.map(a => a.origin)), [...homePages.keys()]);
     assert.equal(await page.getAttribute('link', 'media'), 'not all');
-    if (name !== '게임' && name !== '연예/방송') continue;
+    if (!['전체 갤러리', '게임', '연예/방송'].includes(name)) continue;
     await page.locator('.recomImg a').first().click();
     await ready(page, 1);
-    assert.equal(page.url(), url);
+    assert.equal(page.url(), origin === 'https://gall.dcinside.com' ? link(1) : url);
     assert.equal(await page.textContent('.dcr-context b'), name + ' 개념글');
     const titles = page.locator('.dcr-entries strong');
     assert.deepEqual(await titles.allTextContents(), ['사진 1', '글 2']);
@@ -918,6 +968,7 @@ try {
   await checkPagination();
   await checkPull();
   await checkSearchPull();
+  await checkDirectoryPaint();
   await checkRanking();
   await checkNotices();
   await checkRealtimeBest();
