@@ -1,4 +1,5 @@
 import { postURL } from './reading.js';
+import { categories } from './shared.js';
 
 const glyphs = {
   grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -172,11 +173,27 @@ function galleryIntro(root, undo) {
   });
 }
 
+function categoryMenu(root, undo) {
+  const main = root.querySelector('#container');
+  if (!categories.has(location.origin) || !main) return;
+  const nav = element('nav', '', 'dcr-categories');
+  nav.setAttribute('aria-label', '갤러리 카테고리');
+  for (const [origin, name] of categories) {
+    const link = element('a', name);
+    link.href = origin + '/';
+    if (origin === location.origin) link.setAttribute('aria-current', 'page');
+    nav.append(link);
+  }
+  main.prepend(nav);
+  undo.push(() => nav.remove());
+}
+
 export function mountLayout() {
   const undo = [];
   const root = document.querySelector('.dcwrap');
   if (root) {
     navigation(root, undo);
+    categoryMenu(root, undo);
     galleryIntro(root, undo);
     // DC clears the guest password label after DOMContentLoaded.
     const password = root.querySelector('#write_wrap > form > .clear > fieldset .input_infotxt > #password[type=password]:not([placeholder])');

@@ -139,6 +139,25 @@ html[data-dcr-theme] #top.dcwrap .cmt_write_box {
   }
 }
 
+/* The floating sticker is only as wide as its image. Its hover controls
+   need their own width so the comment text wrapping cannot split the button. */
+html[data-dcr-theme] #top.dcwrap .comment_wrap .cmt_txtbox .coment_dccon_info {
+  width:max-content; overflow-wrap:normal;
+  .over_alt, .btn_dccon_infoview {
+    box-sizing:border-box; width:max-content; height:24px; padding:0 7px; line-height:22px;
+    white-space:nowrap; border:1px solid; border-radius:3px;
+  }
+  .over_alt {
+    display:block; max-width:12em; overflow:hidden; text-overflow:ellipsis;
+    background:var(--surface) !important; border-color:var(--edge) !important; color:var(--text) !important;
+  }
+  .over_alt:empty { display:none }
+  .btn_dccon_infoview {
+    margin-top:4px; background:var(--selected) !important; border-color:transparent !important; color:var(--accent) !important;
+  }
+  .btn_dccon_infoview:is(:hover,:focus-visible) { border-color:var(--accent) !important }
+}
+
 /* DC inserts the author menu into the byline, even inside compact rows. */
 html[data-dcr-theme] #top.dcwrap {
   td.gall_writer:has(.user_data_list) { overflow:visible }

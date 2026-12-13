@@ -75,6 +75,16 @@ const picker = `
       </div>
     </div></div>
   </div><div class="fr"><button class="repley_add" type="button">등록</button></div></div>`;
+const postedSticker = reply => `
+  <div class="${reply ? 'reply_info' : 'cmt_info'}"><div class="addbox">
+    <div class="cmt_txtbox clear"><div class="comment_dccon clear">
+      <div class="coment_dccon_img${reply ? ' bigdccon_wrap' : ''}"></div>
+      <div class="coment_dccon_info dccon_over_box" style="display:none">
+        <span class="over_alt">${reply ? '아주 긴 디시콘 이름 '.repeat(4) : '짱'}</span>
+        <button type="button" class="btn_dccon_infoview">디시콘 보기</button>
+      </div>
+    </div></div>
+  </div></div>`;
 const form = guest => `
   <section><header><div class="page_head"><div class="fl"><h2>갤러리</h2></div></div></header>
     <div id="write_wrap"><form id="write">
@@ -166,6 +176,14 @@ try {
         .dccon_list {margin:0;padding:0 5px 5px 2px;list-style:none}
         .dccon_list li {float:left;margin:5px 0 0 5px}
         .img_dccon,.img_dccon img {display:block;width:100px;height:100px;padding:0;border:0}
+        .comment_dccon,.coment_dccon_img {position:relative;float:left}
+        .coment_dccon_img {width:100px;height:100px}
+        .coment_dccon_img.bigdccon_wrap {width:150px;height:150px}
+        .comment_dccon::after {content:"";display:block;clear:both}
+        .coment_dccon_info {position:absolute;margin:20px 0 0 109px;font-size:12px}
+        .bigdccon_wrap + .coment_dccon_info {margin-left:159px}
+        .over_alt {display:inline-block;overflow:hidden;background:white;color:#333;height:19px}
+        .btn_dccon_infoview {display:block;line-height:19px;height:21px;margin-top:3px;background:#3b4890}
         .user_data_list,.user_data_list .bg_grey,.memo_sel .boxc {background:white;color:#333}
         .memo_sel {width:478px;color:#555}
         .memo_sel .intxt,.umome_wrap textarea {background:#3b3b3b;color:#333}
@@ -269,6 +287,21 @@ try {
     }
     await verification.evaluate(el => el.remove());
     assert.ok((await popup.boundingBox()).y - await bottom(submit) < 10, 'No leftover verification space');
+    // Hover controls open next to a floated sticker, above the reply form.
+    await page.locator('.comment_wrap').evaluate((el, html) => el.insertAdjacentHTML('afterbegin', html), postedSticker(n === 2));
+    const info = page.locator('.coment_dccon_info');
+    assert.equal(await info.isVisible(), false);
+    await info.evaluate(el => { el.style.display = 'block'; });
+    const details = page.locator('.btn_dccon_infoview');
+    assert.ok(await details.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1),
+      'Sticker button must fit on one line');
+    const sticker = await page.locator('.coment_dccon_img').boundingBox();
+    const button = await details.boundingBox();
+    assert.ok(button.x >= sticker.x + sticker.width && button.y + button.height <= sticker.y + sticker.height);
+    assert.equal(await bg('.over_alt'), surface);
+    assert.equal(await bg('.btn_dccon_infoview'), 'rgb(34, 45, 66)');
+    await info.evaluate(el => { el.style.display = 'none'; });
+    assert.equal(await info.isVisible(), false);
     await panel.click('input[value=light]');
     await page.waitForSelector('html[data-dcr-theme=light]');
     assert.equal(await bg('.view_comment > .cmt_write_box .user_info_input.id'), light);

@@ -1,6 +1,16 @@
 export const LIMITS = Object.freeze({ seconds: 60, inputBytes: 20 * 1024 * 1024, uploadBytes: 2 * 1024 * 1024, sampleRate: 44100 });
 
-export const readingOrigins = ['https://gall.dcinside.com', 'https://www.dcinside.com', 'https://search.dcinside.com'];
+export const categories = new Map([
+  ['https://game.dcinside.com', '게임'],
+  ['https://enter.dcinside.com', '연예/방송'],
+  ['https://sports.dcinside.com', '스포츠'],
+  ['https://edu.dcinside.com', '교육/금융/IT'],
+  ['https://travel.dcinside.com', '여행/음식/생물'],
+  ['https://hobby.dcinside.com', '취미/생활'],
+]);
+export const readingOrigins = [
+  'https://gall.dcinside.com', 'https://www.dcinside.com', 'https://search.dcinside.com', ...categories.keys(),
+];
 
 // A post may be embedded by the reader, never by an unrelated site or ad.
 export function isReaderFrame() {

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { listContext, postAddress } from '../src/reader-nav.js';
+import { pageNumber, pageURL } from '../src/reader-pages.js';
+import { categories, readingOrigins } from '../src/shared.js';
 import {
   defaults, editSaved, gallerySearch, highlights, infoLabel, keywords, matches,
   MAX_SAVED, ordered, postURL, preferences, rulesFor,
@@ -20,8 +23,32 @@ test('현재 탭과 말머리를 한 번만 표시하고 다른 갤러리에 목
   const filters = '&exception_mode=recommend&search_head=10&page=3';
   const source = { list:list + filters + '&s_keyword=test' };
   assert.equal(postAddress(source, post), post + filters);
+  assert.equal(postAddress(source, post, 5), post + filters.replace('page=3', 'page=5'));
+  assert.equal(postAddress(source, post, 1), post + '&exception_mode=recommend&search_head=10');
   const other = post.replace('sample', 'other');
   assert.equal(postAddress(source, other), other);
+});
+
+test('목록 이동은 검색어와 말머리를 유지하고 카테고리 주소에 가짜 페이지 번호를 붙이지 않는다', () => {
+  const gallery = 'https://gall.dcinside.com/mini/board/lists/?id=test&exception_mode=recommend&search_head=14&s_keyword=hello&page=3';
+  assert.equal(pageNumber(gallery), 3);
+  assert.equal(pageURL(gallery, 4), gallery.replace('page=3', 'page=4'));
+  const search = 'https://search.dcinside.com/post/q/%EA%B2%8C%EC%9E%84?sort=latest';
+  assert.equal(pageNumber(search), 1);
+  assert.equal(pageURL(search, 2), search.replace('/post/', '/post/p/2/'));
+  assert.equal(pageURL(pageURL(search, 12), 1), search);
+  assert.equal(pageNumber(pageURL(search, 12)), 12);
+  assert.throws(() => pageURL(search, 0), RangeError);
+  for (const origin of categories.keys()) assert.equal(pageURL(origin + '/', 3), origin + '/');
+});
+
+test('카테고리 여섯 곳에서만 읽기 범위를 확장하고 보이스리플은 게시글로 한정한다', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../static/manifest.json', import.meta.url), 'utf8'));
+  const [reader, voice] = manifest.content_scripts;
+  assert.deepEqual([...categories.keys()], ['game','enter','sports','edu','travel','hobby'].map(name => 'https://' + name + '.dcinside.com'));
+  assert.deepEqual(reader.matches, readingOrigins.map(origin => origin + '/*'));
+  assert.ok(reader.matches.every(pattern => manifest.host_permissions.includes(pattern)));
+  assert.ok(voice.matches.every(pattern => pattern.startsWith('https://gall.dcinside.com/') && pattern.endsWith('/board/view*')));
 });
 
 test('화면 개선은 설치 시 꺼져 있고 잘못된 설정·인증 정보는 제외한다', () => {

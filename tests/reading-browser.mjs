@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { categories } from '../src/shared.js';
 
 const directory = fileURLToPath(new URL('../extension', import.meta.url));
 const executablePath = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() :
@@ -59,6 +60,126 @@ async function open(url) {
   await page.goto(url);
   return page;
 }
+async function checkPagination() {
+  const page = await context.newPage();
+  const filters = '&exception_mode=recommend&search_head=10';
+  const address = base + 'lists/?id=tech' + filters + '&s_keyword=test';
+  const requests = [];
+  let failOnce = true;
+  await page.route(base + 'lists/**', async route => {
+    const url = new URL(route.request().url());
+    const n = Number(url.searchParams.get('page') || 1);
+    requests.push(url.href);
+    if (n === 3 && failOnce) {
+      failOnce = false;
+      return route.fulfill({ status:503, body:'' });
+    }
+    // Each page starts with the final row of the preceding page.
+    const first = (n - 1) * 49 + 1;
+    const rows = Array.from({ length:n === 5 ? 4 : 50 }, (_, i) =>
+      row(first + i, '게시글 ' + (first + i), 4, 123, 1, '정보')).join('');
+    const paging = '<div class="bottom_paging_box"><em>' + n + '</em><a href="' +
+      address + '">1</a><a class="page_end" href="' + address + '&page=5">끝</a></div>';
+    return route.fulfill({ contentType:'text/html; charset=utf-8', body:
+      '<!doctype html><div class="dcwrap" id="top">' + navigation + '<main id="container" class="listwrap">' +
+      '<section class="left_content"><div class="gall_listwrap"><table class="gall_list"><tbody>' + rows +
+      '</tbody></table></div>' + paging + '</section></main></div>' });
+  });
+  await page.goto(address);
+  await page.waitForSelector('[data-dcr-tools]');
+  await page.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(page, 1);
+  const entries = page.locator('.dcr-entries');
+  const links = entries.locator('a');
+  const input = page.getByRole('textbox', { name:'페이지 번호' });
+  const bottom = () => entries.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  const hasCount = n => page.waitForFunction(n => document.querySelectorAll('.dcr-entries a').length === n, n);
+  const atPage = n => page.waitForFunction(n => document.querySelector('.dcr-pager[aria-busy=false] input')?.value === String(n), n);
+  await pane(page).locator('textarea').fill('목록 이동 중 작성한 댓글');
+  await page.evaluate(() => {
+    window.firstRow = document.querySelector('.dcr-entries a');
+    window.articleFrame = document.querySelector('.dcr-pane-body iframe');
+  });
+  await atPage(1);
+  assert.ok(await page.isDisabled('.dcr-page-prev'));
+  await bottom();
+  await hasCount(99);
+  assert.ok(await page.evaluate(() => window.firstRow === document.querySelector('.dcr-entries a')));
+  assert.equal(await links.nth(50).getAttribute('href'), link(51) + filters + '&page=2');
+  await bottom();
+  await page.getByRole('button', { name:'다시 시도', exact:true }).waitFor();
+  assert.equal(await links.count(), 99);
+  await page.click('.dcr-load-more');
+  await hasCount(148);
+  await page.click('.dcr-page-next');
+  await atPage(3);
+  assert.deepEqual(requests, [address, address + '&page=2', address + '&page=3', address + '&page=3']);
+  await input.fill('6');
+  await input.press('Enter');
+  assert.equal(await input.evaluate(node => node.validity.valid), false);
+  await input.fill('5');
+  await input.press('Enter');
+  await atPage(5);
+  assert.ok(await page.isDisabled('.dcr-page-next'));
+  assert.ok(await page.isHidden('.dcr-load-more'));
+  assert.equal(await links.count(), 5);
+  await page.click('.dcr-page-prev');
+  await atPage(4);
+  await bottom();
+  await hasCount(54); // 50 + 3 new rows and the original open post outside the list.
+  await bottom();
+  await atPage(5);
+  await page.click('.dcr-refresh');
+  await page.waitForSelector('.dcr-refresh:enabled');
+  assert.deepEqual(requests.slice(4), [5, 4, 5, 5].map(n => address + '&page=' + n));
+  assert.equal(await pane(page).locator('textarea').inputValue(), '목록 이동 중 작성한 댓글');
+  assert.ok(await page.evaluate(() => window.articleFrame === document.querySelector('.dcr-pane-body iframe')));
+  await links.nth(50).click();
+  await ready(page, 198);
+  assert.equal(page.url(), link(198) + filters + '&page=5');
+  await page.goBack({ waitUntil:'commit' });
+  await ready(page, 1);
+  await page.close();
+}
+
+async function checkCategories() {
+  const page = await context.newPage();
+  const item = (n, image, hidden) => '<li' + (hidden ? ' style="display:none"' : '') + '><a href="' + link(n) + '">' +
+    (image ? '<strong class="tit">사진 ' + n + '</strong><div class="info"><span>갤러리</span><span>16:00</span></div>' :
+      '<strong>[갤] </strong>글 ' + n) + '</a></li>';
+  const portal = '<!doctype html>' + night + '<div class="dcwrap" id="top">' + navigation +
+    '<main id="container"><article class="clear"><section class="left_content">' +
+    '<strong id="recomNum">1</strong>/<span id="recomTotal">2</span>' +
+    '<ul class="recomImg">' + item(1, true) + item(3, true, true) + '</ul>' +
+    '<ul class="recomTxt">' + item(2, false) + item(4, false, true) + '</ul>' +
+    '</section></article></main></div>';
+  for (const [origin, name] of categories) {
+    const url = origin + '/';
+    await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body:portal }));
+    await page.goto(url);
+    await page.waitForSelector('[data-dcr-rail]');
+    assert.equal(await page.textContent('.dcr-categories a[aria-current]'), name);
+    assert.equal(await page.locator('.dcr-categories a').count(), 6);
+    assert.equal(await page.getAttribute('link', 'media'), 'not all');
+    if (name !== '게임' && name !== '연예/방송') continue;
+    await page.locator('.recomImg a').first().click();
+    await ready(page, 1);
+    assert.equal(page.url(), url);
+    assert.equal(await page.textContent('.dcr-context b'), name + ' 개념글');
+    const titles = page.locator('.dcr-entries strong');
+    assert.deepEqual(await titles.allTextContents(), ['사진 1', '글 2']);
+    assert.deepEqual(await page.locator('.dcr-entries small').allTextContents(), ['갤러리 · 16:00', '갤']);
+    await page.click('.dcr-load-more');
+    await titles.nth(3).waitFor();
+    assert.deepEqual(await titles.allTextContents(), ['사진 1', '글 2', '사진 3', '글 4']);
+    await titles.nth(3).click();
+    await ready(page, 4);
+    await page.click('.dcr-back');
+    await page.waitForSelector('.dcr-categories');
+  }
+  await page.close();
+}
+
 async function checkListRefresh() {
   const filters = '&exception_mode=recommend&search_head=10&page=2';
   const address = base + 'lists/?id=tech' + filters;
@@ -390,6 +511,8 @@ try {
   await list.waitForSelector('[data-dcr-pane-shell]', { state: 'detached' });
   assert.deepEqual(navigations, []);
   await checkListRefresh();
+  await checkPagination();
+  await checkCategories();
   for (const page of [results, home]) {
     const start = page.url();
     await page.locator(page === home ? '.rtb-page a.row' : '.sch_result_list a.tit_txt').first().click();

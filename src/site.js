@@ -1,7 +1,7 @@
 import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from './reading.js';
 
 import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
-import { isReaderFrame } from './shared.js';
+import { categories, isReaderFrame } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
@@ -415,7 +415,7 @@ async function refresh() {
 }
 
 const supported = composing || location.hostname === 'search.dcinside.com' ||
-  (location.hostname === 'www.dcinside.com' && location.pathname === '/') ||
+  ((location.hostname === 'www.dcinside.com' || categories.has(location.origin)) && location.pathname === '/') ||
   (location.hostname === 'gall.dcinside.com' && /^\/(?:[mnp]\/?|(?:(?:mgallery|mini|person)\/)?board\/(?:lists|view)\/?)?$/.test(location.pathname));
 
 if (window === top ? supported : embedded && postURL(pageURL)) {

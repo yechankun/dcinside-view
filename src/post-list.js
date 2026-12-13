@@ -1,5 +1,7 @@
 import { compactPost } from './layout.js';
+import { pageNumber, readPages } from './reader-pages.js';
 import { matches, ordered, postURL, rulesFor } from './reading.js';
+import { categories } from './shared.js';
 
 function address(link, base) {
   try { return postURL(base ? new URL(link.getAttribute('href'), base).href : link.href); }
@@ -28,10 +30,38 @@ export function feedSource(link) {
   const feed = link.closest('.rtb-page, .tab_container, .left_content');
   if (!feed || !link.closest('.main_content, #container')) return;
   const selector = feed.matches('.rtb-page') ? '.rtb-page' : feed.matches('.tab_container') ? '.tab_container' : '.left_content';
+  const category = categories.get(location.origin);
   return {
-    list: location.href, label: feed.closest('.rtb10')?.querySelector('.c-tab.on')?.textContent.trim() || '게시글',
-    feed: { selector, index: [...document.querySelectorAll(selector)].indexOf(feed) }, posts: feedPosts(feed),
+    list: location.href, label: category ? category + ' 개념글' : feed.closest('.rtb10')?.querySelector('.c-tab.on')?.textContent.trim() || '게시글',
+    feed: { selector, index: [...document.querySelectorAll(selector)].indexOf(feed) },
+    ...(category ? categoryPosts(feed) : { posts: feedPosts(feed) }),
   };
+}
+
+// Category recommendations use two parallel slides (photos and text).
+// Keep the two lists from one response together. Fetching each slide
+// separately could mix different rotations of the recommendations.
+function categoryPosts(feed, base, requested) {
+  const last = Number(feed.querySelector('#recomTotal')?.textContent) || 1;
+  const page = requested || Number(feed.querySelector('#recomNum')?.textContent) || 1;
+  const slides = [];
+  for (const group of feed.querySelectorAll('.recomImg, .recomTxt')) {
+    const rows = [...group.querySelectorAll(':scope > li')];
+    const size = Math.ceil(rows.length / last);
+    for (const [i, row] of rows.entries()) {
+      const link = row.querySelector('a[href*="/board/view"]');
+      const url = link && address(link, base);
+      if (!url) continue;
+      const [gallery, time] = link.querySelectorAll('.info > span');
+      const tag = link.querySelector(':scope > strong')?.textContent.trim() || '';
+      const title = link.querySelector('.tit')?.textContent || link.textContent.trim().slice(tag.length);
+      if (!title.trim()) continue;
+      const posts = slides[Math.floor(i / size)] ??= [];
+      posts.push({ url, title: title.trim().slice(0, 180), date: time?.textContent.trim() || '',
+        subject: gallery?.textContent.trim() || tag.replace(/^\[|\]$/g, '') });
+    }
+  }
+  return { posts: slides[page - 1] || [], slides, pages: last > 1 ? { page, last } : undefined };
 }
 
 function feedPosts(feed, base) {
@@ -78,9 +108,14 @@ export async function fetchPosts(source, settings, signal) {
   const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
   if (source.feed) {
     const feed = doc.querySelectorAll(source.feed.selector)[source.feed.index];
+    if (feed && categories.has(list.origin)) {
+      const result = categoryPosts(feed, list, source.requestedPage);
+      if (!result.posts.length) throw new Error('Missing recommendations');
+      return result;
+    }
     const posts = feed && feedPosts(feed, list);
     if (!posts?.length) throw new Error('Missing feed');
-    return posts;
+    return { posts };
   }
   const search = list.hostname === 'search.dcinside.com';
   const container = doc.querySelectorAll(search ? '.sch_result_list' : 'table.gall_list > tbody')[source.listIndex || 0];
@@ -94,5 +129,7 @@ export async function fetchPosts(source, settings, signal) {
   }
   if (!posts.length) throw new Error('No readable posts');
   const { visible } = selectPosts(posts, source.state || { fold: settings.fold });
-  return visible.slice(0, 100).map(compactPost);
+  const pages = readPages(doc, list);
+  if (pages && pages.page !== pageNumber(list)) throw new Error('Unexpected page');
+  return { posts: visible.slice(0, 100).map(compactPost), pages };
 }

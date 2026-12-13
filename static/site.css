@@ -408,7 +408,28 @@ html[data-dcr-theme] {
   .dcr-context:focus-within { outline:2px solid var(--accent); outline-offset:2px }
   &[data-dcr-no-rail] { --nav:0px }
   @media (min-width:1241px) { &[data-dcr-no-rail] [data-dcr-rail] { display:none } }
-  .dcr-entries { overflow:auto; position:relative; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; overscroll-behavior:contain }
+  .dcr-entries { flex:1; min-height:0; overflow:auto; position:relative; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; overscroll-behavior:contain }
+  .dcr-pager {
+    flex:none; display:flex; align-items:center; justify-content:center; gap:8px; padding:9px 14px;
+    border-top:1px solid var(--line); color:var(--mute); font:500 13px/1 var(--font); font-variant-numeric:tabular-nums;
+  }
+  .dcr-pager button, .dcr-load-more {
+    display:inline-flex; align-items:center; justify-content:center; height:30px; padding:0 8px;
+    background:none; border:0; border-radius:4px; color:var(--text); font:500 13px var(--font); cursor:pointer;
+  }
+  .dcr-pager .dcr-page-prev { margin-right:auto }
+  .dcr-pager .dcr-page-next { margin-left:auto }
+  .dcr-pager .dcr-page-next svg { transform:rotate(180deg) }
+  .dcr-pager input {
+    box-sizing:border-box; width:62px; height:28px; text-align:center; padding:0 4px; background:var(--paper);
+    border:1px solid var(--edge); border-radius:4px; color:var(--ink); font:inherit; font-variant-numeric:tabular-nums;
+  }
+  .dcr-pager .dcr-page-go, .dcr-load-more { color:var(--accent) }
+  .dcr-load-more { width:100%; height:44px }
+  .dcr-load-more[hidden] { display:none }
+  .dcr-pager button:enabled:hover, .dcr-load-more:enabled:hover { background:var(--hover); color:var(--accent) }
+  .dcr-pager button:disabled, .dcr-load-more:disabled { color:var(--quiet); cursor:default; opacity:.55 }
+  .dcr-pager[aria-busy=true] { cursor:progress }
   .dcr-entries > a { display:block; padding:16px 23px; text-decoration:none !important; border-bottom:1px solid var(--line); color:var(--ink) !important }
   .dcr-entries > a:hover { background:var(--hover) }
   .dcr-entries > a[aria-current] { color:var(--accent) !important; background:var(--selected); box-shadow:inset 3px 0 var(--accent) }
@@ -586,6 +607,63 @@ html[data-dcr-theme] {
   .dcwrap .login_wrap .input_box input { color:var(--ink) !important }
   .dcwrap #container:not(.listwrap)>article>.left_content { background:var(--paper) !important }
   .dcwrap #container:has(> .category_listwrap) { max-width:calc(1050px + var(--gutter) * 2); overflow:auto }
+
+  /* Category portals share a pair of native, synchronised recommendation
+     lists. Leave slide visibility and gallery directory controls to DC. */
+  .dcwrap #container:has(> .dcr-categories) {
+    .dcr-categories {
+      display:flex; align-items:baseline; gap:clamp(16px,2vw,32px); overflow:auto;
+      margin:0 0 26px; border-bottom:1px solid var(--line); scrollbar-width:thin;
+    }
+    .dcr-categories a {
+      flex:none; padding:0 0 13px; color:var(--mute) !important; border-bottom:2px solid transparent;
+      text-decoration:none; font:600 15px/1.5 var(--font);
+    }
+    .dcr-categories a:hover, .dcr-categories a[aria-current] { color:var(--accent) !important }
+    .dcr-categories a[aria-current] { border-color:currentColor }
+    .left_content .cont_head { height:40px; border-bottom:1px solid var(--edge) !important }
+    .left_content .recomTit { color:var(--ink) !important; font:700 19px/1.3 var(--font); text-decoration:none }
+    .left_content :is(.recomImg,.recomTxt) {
+      height:auto; width:100%; margin:0; padding:4px 0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:0 22px; border-color:var(--line) !important; box-sizing:border-box;
+    }
+    .left_content :is(.recomImg,.recomTxt)::after { content:none }
+    .left_content :is(.recomImg,.recomTxt) > li {
+      width:auto !important; height:auto; margin:0; padding:0; float:none; min-width:0; border:0;
+    }
+    .left_content .recomTxt { border-top:0 !important }
+    .recomImg > li > a {
+      display:flex; align-items:center; gap:13px; height:100%; box-sizing:border-box; padding:10px 0; border-bottom:1px solid var(--line);
+    }
+    .recomImg .img_box { flex:none; width:96px; height:62px; overflow:hidden; border-radius:4px }
+    .recomImg .img_box .cover { display:block; width:100%; height:100%; background-position:center; background-size:cover }
+    .recomImg :is(.txt_box,.box) { position:static; display:block; float:none; margin:0; padding:0; width:auto; height:auto; min-width:0 }
+    .recomImg .box .tit {
+      display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; max-height:none;
+      font:600 var(--title)/1.4 var(--font); color:var(--ink) !important; text-decoration:none;
+    }
+    .recomImg .info, .recomImg .info span { color:var(--mute) !important; font:400 12px/1.6 var(--font) }
+    .recomTxt li > a {
+      display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; height:auto;
+      color:var(--text) !important; font:400 14px/2.2 var(--font);
+    }
+    .recomTxt li > a > strong { color:var(--mute) !important; font-weight:500 }
+    .recomTxt li > a:hover, .recomImg li > a:hover .tit { color:var(--accent) !important }
+    .hotcate_list .top_cate_wrap { border-color:var(--line) !important; background:var(--paper) !important }
+    @media (max-width:1100px), (1240px < width <= 1360px) {
+      & > article.clear { display:flex; flex-direction:column; gap:18px; align-items:center }
+      & > article.clear::after { content:none }
+      & > article.clear > .left_content { max-width:100% }
+      & > article.clear > .right_content .rightbanner { display:none }
+      & > article.category_listwrap, .left_content > :is(.hotcate_list,.allandrank) { overflow-x:auto; max-width:100%; scrollbar-width:thin }
+      .category_listwrap > .cate_gall_box { min-width:1050px }
+    }
+    @media (max-width:780px) {
+      .left_content :is(.recomImg,.recomTxt) { grid-template-columns:minmax(0,1fr) }
+      .left_content .hotcate_list { display:flex; gap:10px }
+      .hotcate_list > * { flex:none }
+    }
+  }
 
   @media (max-width:1320px) {
     & { --gutter:25px }

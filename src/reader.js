@@ -2,6 +2,7 @@ import { listContext, navigation, postAddress } from './reader-nav.js';
 import { postURL } from './reading.js';
 import { readingOrigins } from './shared.js';
 import { compactPost, element, icon, listURL, postAuthor, remember } from './layout.js';
+import { createPager, pageURL, readPages } from './reader-pages.js';
 
 function galleryName() {
   const heading = document.querySelector('.page_head h2')?.cloneNode(true);
@@ -15,13 +16,13 @@ export function ordinaryClick(event) {
 }
 
 function uniquePosts(posts) {
-  return [...new Map(posts.map(post => [post.url, post])).values()].slice(0, 100);
+  return [...new Map(posts.map(post => [post.url, post])).values()];
 }
 
 // A busy gallery can push a post off the page while it is still being read.
 function includeCurrent(posts, current) {
   if (posts.some(post => post.url === current.url)) return posts;
-  const fresh = posts.filter(post => !post.outside).slice(0, 99);
+  const fresh = posts.filter(post => !post.outside);
   return [...fresh, { ...current, outside: true }];
 }
 
@@ -30,7 +31,7 @@ function directSource(article, context, fallback) {
     const from = new URL(context.list), current = new URL(location.href);
     const matches = ['exception_mode', 'search_head', 'page'].every(key =>
       !current.searchParams.has(key) || from.searchParams.get(key) === current.searchParams.get(key));
-    if (matches) return context;
+    if (matches || (context.to === article.url && context.posts.some(post => post.outside && post.url === article.url))) return context;
   }
   if (!fallback.length) return;
   const posts = fallback.slice(0, 100).map(compactPost);
@@ -60,17 +61,14 @@ function createIndex(source, choose, backToList) {
   heading.append(back);
   index.append(heading, entries);
   const links = new Map();
+  const starts = new Map();
   let active;
-  function populate(selected) {
-    const offset = entries.scrollTop;
-    const anchor = offset && [...links].find(([, a]) => a.offsetTop + a.offsetHeight > offset);
-    const delta = anchor ? offset - anchor[1].offsetTop : 0;
+  function append(posts, selected) {
     const rows = document.createDocumentFragment();
-    links.clear();
-    active = null;
-    for (const post of source.posts) {
+    for (const post of posts) {
       const link = element('a');
-      link.href = postAddress(source, post.url);
+      link.href = postAddress(source, post.url, post.page);
+      if (post.page && !post.outside && !starts.has(post.page)) starts.set(post.page, link);
       const title = element('strong', post.title);
       if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
       const subject = post.outside ? '목록 밖' : post.subject === source.section?.category ? '' : post.subject;
@@ -96,7 +94,17 @@ function createIndex(source, choose, backToList) {
       links.set(post.url, link);
       rows.append(link);
     }
-    entries.replaceChildren(rows);
+    entries.append(rows);
+  }
+  function populate(selected, reset = false) {
+    const offset = reset ? 0 : entries.scrollTop;
+    const anchor = offset && [...links].find(([, a]) => a.offsetTop + a.offsetHeight > offset);
+    const delta = anchor ? offset - anchor[1].offsetTop : 0;
+    links.clear();
+    starts.clear();
+    active = null;
+    entries.replaceChildren();
+    append(source.posts, selected);
     const kept = anchor && links.get(anchor[0]);
     entries.scrollTop = kept ? kept.offsetTop + delta : offset;
   }
@@ -104,7 +112,7 @@ function createIndex(source, choose, backToList) {
   document.body.append(index);
   entries.scrollTop = source.offset || 0;
   return {
-    element: index, entries, populate,
+    element: index, entries, back, starts, populate, append,
     select(url) {
       const next = links.get(url);
       if (!next || next === active) return;
@@ -199,7 +207,7 @@ export function createReader(loadPosts, notify) {
   const native = postURL(original.url);
   const groups = new Map();
   const visited = new Map();
-  let source, index, selected, pane, direct, nav, group, pending;
+  let source, index, selected, pane, direct, nav, group, pending, pager;
   const nativeLabel = galleryName();
   const closePane = () => {
     pane?.destroy();
@@ -210,6 +218,7 @@ export function createReader(loadPosts, notify) {
   };
   const reset = () => {
     pending?.abort();
+    pending = pager = null;
     if (index) source.offset = index.entries.scrollTop;
     nav?.destroy();
     nav = null;
@@ -219,33 +228,96 @@ export function createReader(loadPosts, notify) {
     root.removeAttribute('data-dcr-reading');
     closePane();
   };
-  async function refreshList() {
+  // Long reading sessions can span many pages. Keep only the selected
+  // page and a relative scroll offset in the existing 100-post tab cache.
+  function saveList(to) {
+    if (location.origin !== readingOrigins[0]) return;
+    const current = source.posts.find(post => post.url === to);
+    const page = current && !current.outside ? current.page : pager?.visible();
+    const list = page ? pageURL(source.list, page) : source.list;
+    const start = index.starts.get(page)?.offsetTop || 0;
+    let posts = page ? source.posts.filter(post => post.page === page) : source.posts;
+    if (current?.outside && !posts.includes(current)) posts.push(current);
+    if (posts.length > 100) {
+      posts = posts.slice(0, 100);
+      if (current && !posts.includes(current)) posts[99] = current;
+    }
+    remember({ ...source, list, posts, to: current ? to : list,
+      pages: source.pages && { ...source.pages, page }, offset: Math.max(0, index.entries.scrollTop - start) });
+  }
+
+  async function loadList(mode, page) {
+    if (pending) return;
     const controller = new AbortController();
     pending = controller;
+    const refresh = index.element.querySelector('.dcr-refresh');
+    refresh.disabled = true;
+    pager?.update(true);
+    let retry = false;
     try {
-      const fresh = uniquePosts(await loadPosts(source, controller.signal));
+      const list = page ? pageURL(source.list, page) : source.list;
+      const slide = mode !== 'refresh' && source.slides?.[page - 1];
+      const result = slide ? { posts: slide, pages: source.pages } :
+        await loadPosts({ ...source, list, requestedPage: page }, controller.signal);
       if (controller.signal.aborted) return;
-      // Selection may have changed while the network request was in flight.
+      if (result.slides) source.slides = result.slides;
       const current = source.posts.find(post => post.url === selected);
-      source.posts = includeCurrent(fresh, current);
-      index.populate(selected);
-      nav.select(selected);
-      if (location.origin === readingOrigins[0]) {
-        remember({ ...source, to: selected, offset: index.entries.scrollTop });
+      const fresh = uniquePosts(result.posts);
+      if (page) for (const post of fresh) post.page = page;
+      if (mode === 'append') {
+        // The same notice or an article displaced by a new post can appear
+        // on consecutive pages. Keep the first occurrence and its DOM node.
+        const kept = source.posts.filter(post => !post.outside);
+        const seen = new Set(kept.map(post => post.url));
+        const added = fresh.filter(post => !seen.has(post.url));
+        if (kept.length === source.posts.length) {
+          source.posts.push(...added);
+          index.append(added, selected);
+        } else {
+          source.posts = includeCurrent(kept.concat(added), current);
+          index.populate(selected);
+        }
+        if (!added.length) notify('이 페이지에 새로 표시할 글이 없습니다.');
+      } else if (mode === 'refresh' && page) {
+        const others = source.posts.filter(post => !post.outside && post.page !== page);
+        const urls = new Set(others.map(post => post.url));
+        const rows = [...others.filter(post => post.page < page), ...fresh.filter(post => !urls.has(post.url)),
+          ...others.filter(post => post.page > page)];
+        source.posts = includeCurrent(rows, current);
+        index.populate(selected);
+      } else {
+        source.list = list;
+        source.posts = includeCurrent(fresh, current);
+        index.populate(selected, mode === 'jump');
       }
-      notify(fresh.length ? '목록을 새로고침했습니다.' : '현재 조건에 맞는 글이 없습니다.');
+      if (page) {
+        const end = mode === 'refresh' ? source.pages.page : page;
+        source.pages = { page: end, last: Math.max(end, result.pages?.last || page) };
+      }
+      nav.select(selected);
+      if (mode !== 'append') saveList(selected);
+      if (mode === 'refresh' || (mode === 'jump' && !fresh.length)) {
+        notify(fresh.length ? '목록을 새로고침했습니다.' : '현재 조건에 맞는 글이 없습니다.');
+      }
     } catch {
-      if (!controller.signal.aborted) notify('목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.');
+      if (!controller.signal.aborted) {
+        retry = mode === 'append';
+        notify(mode === 'refresh' ? '목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.' : '페이지를 불러오지 못했습니다. 다시 시도하세요.');
+      }
     } finally {
-      if (pending === controller) pending = null;
+      if (pending === controller) {
+        pending = null;
+        refresh.disabled = false;
+        pager?.update(false, retry);
+      }
     }
   }
   function backToList(event) {
     if (!ordinaryClick(event)) return;
     if (native) {
-      if (source?.list) remember({ ...source, to: source.list, offset: index.entries.scrollTop });
+      if (source?.list) saveList(source.list);
       // A direct link has no original gallery list in this document.
-      if (event.currentTarget.tagName === 'BUTTON') location.assign(source.list);
+      if (event.currentTarget.tagName === 'BUTTON') location.assign(index.back.href);
       return;
     }
     event.preventDefault();
@@ -265,7 +337,7 @@ export function createReader(loadPosts, notify) {
     index.select(url);
     nav.select(url);
     if (push) {
-      const address = location.origin === readingOrigins[0] ? postAddress(source, url) + (comments ? '&t=cv' : '') : original.url;
+      const address = location.origin === readingOrigins[0] ? postAddress(source, url, post.page) + (comments ? '&t=cv' : '') : original.url;
       history.pushState({ dcrGroup: group, url, comments }, '', address);
     }
     if (url === native) {
@@ -281,9 +353,7 @@ export function createReader(loadPosts, notify) {
     }
     document.title = post.title + ' - ' + (source.label || nativeLabel || '디시인사이드');
     pane.load(post, comments, nativeLabel);
-    if (source.state && !native && location.origin === readingOrigins[0]) {
-      remember({ ...source, to: url, offset: index.entries.scrollTop });
-    }
+    if (source.state || pager) saveList(url);
   }
   function open(next, url, comments = false, push = true) {
     if (!next) return false;
@@ -291,12 +361,19 @@ export function createReader(loadPosts, notify) {
       // History may refer to an article dropped by a later refresh.
       if (push || !visited.has(url)) return false;
       next.posts = includeCurrent(next.posts, visited.get(url));
-      if (source === next) index.populate();
+      if (source === next) {
+        index.populate();
+        pager?.update(Boolean(pending));
+      }
     }
     if (source !== next) {
       if (index) reset();
       source = next;
       source.posts = uniquePosts(source.posts);
+      if (!source.feed) source.pages ??= readPages(document, source.list);
+      if (source.pages) {
+        for (const post of source.posts) post.page ??= source.pages.page;
+      }
       group = next.group ||= crypto.randomUUID();
       groups.set(group, next);
       if (groups.size > 12) groups.delete(groups.keys().next().value);
@@ -305,7 +382,8 @@ export function createReader(loadPosts, notify) {
       nav = navigation(next, index, select, backToList, () => {
         if (pane) pane.comments();
         else scrollToComments();
-      }, refreshList);
+      }, () => loadList('refresh', pager?.visible()));
+      if (source.pages) pager = createPager(source, index, loadList);
     }
     select(url, comments, push);
     return true;

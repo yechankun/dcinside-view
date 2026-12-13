@@ -13,6 +13,12 @@
     "https://gall.dcinside.com/*",
     "https://www.dcinside.com/*",
     "https://search.dcinside.com/*",
+    "https://game.dcinside.com/*",
+    "https://enter.dcinside.com/*",
+    "https://sports.dcinside.com/*",
+    "https://edu.dcinside.com/*",
+    "https://travel.dcinside.com/*",
+    "https://hobby.dcinside.com/*",
     "https://upload.dcinside.com/*",
     "https://json2.dcinside.com/*",
     "https://msign.dcinside.com/*",
@@ -29,7 +35,11 @@
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "options_ui": { "page": "panel.html", "open_in_tab": true },
   "content_scripts": [{
-    "matches": ["https://gall.dcinside.com/*", "https://www.dcinside.com/*", "https://search.dcinside.com/*"],
+    "matches": [
+      "https://gall.dcinside.com/*", "https://www.dcinside.com/*", "https://search.dcinside.com/*",
+      "https://game.dcinside.com/*", "https://enter.dcinside.com/*", "https://sports.dcinside.com/*",
+      "https://edu.dcinside.com/*", "https://travel.dcinside.com/*", "https://hobby.dcinside.com/*"
+    ],
     "js": ["site.js"],
     "css": ["site.css", "board.css", "compose.css"],
     "all_frames": true,

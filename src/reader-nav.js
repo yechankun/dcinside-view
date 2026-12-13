@@ -25,11 +25,11 @@ export function listContext(list, scope, options = document.querySelector('.list
   return { title: [...new Set(names)].join(' · '), category, heads: [...heads] };
 }
 
-export function postAddress(source, url) {
+export function postAddress(source, url, page) {
   const list = new URL(source.list), post = new URL(url);
   if (list.origin === post.origin && list.searchParams.get('id') === post.searchParams.get('id')) {
     for (const key of ['exception_mode', 'search_head', 'page']) {
-      const value = list.searchParams.get(key);
+      const value = key === 'page' && page ? String(page) : list.searchParams.get(key);
       if (value && (key !== 'page' || Number(value) > 1)) post.searchParams.set(key, value);
     }
   }
@@ -143,7 +143,7 @@ export function navigation(source, index, choose, backToList, comments, refreshL
       const { posts } = source;
       at = posts.findIndex(post => post.url === url);
       position.textContent = (at + 1) + ' / ' + posts.length;
-      full.href = postAddress(source, url);
+      full.href = postAddress(source, url, posts[at]?.page);
       for (const [button, post, name] of [[previous, posts[at - 1], '이전 글'], [next, posts[at + 1], '다음 글']]) {
         button.disabled = !post;
         button.title = post ? name + ' · ' + post.title : name;
