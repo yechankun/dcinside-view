@@ -177,8 +177,11 @@ export async function fetchPosts(source, settings, signal) {
     if (post) posts.push(Object.assign(post, classify(post)));
   }
   if (!posts.length) throw new Error('No readable posts');
-  const { visible } = selectPosts(posts, source.state || { fold: settings.fold });
   const pages = readPages(doc, list);
   if (pages && pages.page !== pageNumber(list)) throw new Error('Unexpected page');
+  // A full gallery refresh re-applies the live controls after the request.
+  // Keep even rows currently hidden by a filter so it can be cleared.
+  if (source.fullList) return { rows: posts, pages };
+  const { visible } = selectPosts(posts, source.state || { fold: settings.fold });
   return { posts: visible.slice(0, 100).map(compactPost), pages };
 }

@@ -169,6 +169,68 @@ async function checkRealtimeBest() {
   await page.close();
 }
 
+async function checkBoardRefresh() {
+  const address = base + 'lists/?id=tech&exception_mode=recommend&search_head=10&page=2';
+  const page = await open(address);
+  const button = page.locator('.dcr-list-refresh');
+  await button.waitFor();
+  const query = page.locator('.dcr-search input');
+  const rows = () => page.locator('tr[data-no]:visible').evaluateAll(items => items.map(n => n.dataset.no));
+  assert.ok(await button.evaluate(b => b.nextElementSibling.matches('.dcr-search') &&
+    b.getBoundingClientRect().right <= b.nextElementSibling.getBoundingClientRect().left));
+  await page.click('[data-scope=interest]');
+  await page.selectOption('[data-dcr-tools] select', 'views');
+  await query.fill('키보드');
+  await page.evaluate(() => {
+    window.retained = ['[data-dcr-rail]', '.dcr-search input', '.gall_list tbody', '#survey',
+      'tr[data-no="1"] .gall_writer'].map(s => document.querySelector(s));
+  });
+  const wait = Promise.withResolvers();
+  let count = 0;
+  const next = row(91, '공지사항', 1, 45, 0, '공지') + row(6, '키보드 새 글', 20, 320, 7, '정보')
+    .replace('키보드 새 글', '키보드 새 글<script>throw Error("unexpected")</script><img src="https://example.org/p" onerror="throw Error()">')
+    .replace('<tr ', '<tr onclick="throw Error()" ') +
+    row(1, '키보드 가이드 수정', 10, 1600, 8, '정보') + row(7, '일반 글', 4, 82, 0);
+  await page.route(address, async route => {
+    count++;
+    if (count === 1) await wait.promise;
+    await route.fulfill({ contentType:'text/html; charset=utf-8', status:count === 2 ? 503 : 200,
+      body:'<table class="gall_list"><tbody>' + (count === 3 ? '' : next) + '</tbody></table>' });
+  });
+  await button.click();
+  await page.waitForSelector('.dcr-list-refresh:disabled');
+  assert.equal(await button.getAttribute('aria-busy'), 'true');
+  await button.evaluate(b => b.click());
+  assert.deepEqual(await rows(), ['1', '4']);
+  wait.resolve();
+  await page.waitForSelector('.dcr-list-refresh:enabled');
+  assert.equal(count, 1);
+  assert.equal(page.url(), address);
+  assert.equal(await page.evaluate(() => window.retained.every(n => n?.isConnected)), true);
+  assert.equal(await query.inputValue(), '키보드');
+  assert.equal(await page.inputValue('[data-dcr-tools] select'), 'views');
+  assert.equal(await page.getAttribute('[data-scope=interest]', 'aria-pressed'), 'true');
+  assert.deepEqual(await rows(), ['1', '6']);
+  assert.equal(await page.locator('tr[data-no="1"] .reply_num').textContent(), '[8]');
+  assert.equal(await page.locator('tr[data-no="6"] :is(script, img, [onerror]), tr[onclick]').count(), 0);
+  assert.equal(await page.locator('tr[data-no="6"] [data-dcr-bookmark]').count(), 1);
+  assert.equal(await page.locator('[data-dcr-picks] a[href*="no=6"]').count(), 1);
+  for (let i = 0; i < 2; i++) {
+    await button.click();
+    await page.waitForSelector('.dcr-list-refresh:enabled');
+    await page.getByText('목록을 갱신하지 못했습니다.', { exact:false }).waitFor();
+    assert.deepEqual(await rows(), ['1', '6']);
+  }
+  await page.click('.dcr-reset');
+  assert.deepEqual(await rows(), ['6', '1', '7']);
+  await page.click('tr[data-no="6"] .gall_tit a:first-child');
+  await ready(page, 6);
+  assert.equal(await button.isVisible(), false);
+  assert.equal(await page.locator('.dcr-entries a').count(), 3);
+  assert.equal(await page.locator('.dcr-entries a[aria-current] .dcr-author').textContent(), '글쓴이6');
+  await page.close();
+}
+
 async function checkPagination() {
   const page = await context.newPage();
   const filters = '&exception_mode=recommend&search_head=10';
@@ -622,6 +684,7 @@ try {
   await list.waitForSelector('[data-dcr-pane-shell]', { state: 'detached' });
   assert.deepEqual(navigations, []);
   await checkListRefresh();
+  await checkBoardRefresh();
   await checkPagination();
   await checkRealtimeBest();
   await checkCategories();

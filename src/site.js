@@ -1,6 +1,7 @@
 import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from './reading.js';
 
-import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
+import { compactPost, control, element, icon, listURL, mountLayout } from './layout.js';
+import { galleryRows, replaceRows } from './gallery-rows.js';
 import { categories, isReaderFrame } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { holdFirstPaint, suspendNightMode } from './theme.js';
@@ -108,6 +109,11 @@ class Explorer {
       '<div class="dcr-status"><span role="status"></span><button type="button" class="dcr-excluded"></button><a>갤러리 전체 검색 ↗</a></div>';
     const find = selector => bar.querySelector(selector);
     this.query = find('input');
+    if (!this.search && location.hostname === 'gall.dcinside.com' && /\/board\/lists\/?$/.test(location.pathname)) {
+      const refresh = control('refresh', '목록 새로고침', 'dcr-list-refresh');
+      refresh.onclick = event => { if (event.isTrusted) this.refresh(refresh); };
+      find('.dcr-search').before(refresh);
+    }
     this.sort = find('select');
     this.sort.hidden = this.search;
     this.pin = find('.dcr-pin');
@@ -144,6 +150,42 @@ class Explorer {
     this.scan();
   }
 
+  listIndex() {
+    return [...document.querySelectorAll(this.search ? '.sch_result_list' : 'table.gall_list > tbody')].indexOf(this.container);
+  }
+
+  async refresh(button) {
+    if (this.pending) return;
+    const request = this.pending = new AbortController();
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const list = listURL(pageURL);
+      const result = await fetchPosts({ list, listIndex: this.listIndex(), fullList: true }, settings, request.signal);
+      if (request.signal.aborted || !this.container.isConnected || document.documentElement.hasAttribute('data-dcr-split')) return;
+      const rows = galleryRows(result.rows, list);
+      // Apply the complete page in one pass. The active controls and table
+      // stay mounted and the observer need not rescan our own writes.
+      observer.disconnect();
+      try {
+        const current = this.posts;
+        this.clearPosts();
+        replaceRows(this.container, current, rows);
+        this.pages = result.pages;
+        this.scan();
+      } finally {
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+      notify('목록을 새로고침했습니다.');
+    } catch {
+      if (!request.signal.aborted) notify('목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.');
+    } finally {
+      this.pending = null;
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  }
+
   source(url) {
     const posts = this.visible.slice(0, 100);
     if (!posts.some(post => post.url === url)) {
@@ -154,7 +196,7 @@ class Explorer {
       showExcluded: this.showExcluded, y: postURL(pageURL) ? 0 : scrollY };
     return { list: listURL(pageURL), posts: posts.slice(0, 100).map(compactPost), state,
       section: listContext(listURL(pageURL), this.scope, this.options),
-      listIndex: [...document.querySelectorAll(this.search ? '.sch_result_list' : 'table.gall_list > tbody')].indexOf(this.container),
+      listIndex: this.listIndex(), pages: this.pages && { ...this.pages },
       label: this.search ? '검색 결과' : undefined };
   }
 
@@ -268,6 +310,7 @@ class Explorer {
   }
 
   destroy() {
+    this.pending?.abort();
     this.clearPosts();
     this.bar.remove();
     this.aside?.remove();
