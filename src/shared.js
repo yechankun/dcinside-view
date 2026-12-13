@@ -29,6 +29,31 @@ export function isReaderFrame() {
     readingOrigins.includes(location.ancestorOrigins[0]) && /^dcr-article-[a-f0-9-]{36}$/.test(window.name);
 }
 
+// An interrupted post navigation can reach interactive or even idle with
+// no body. Watch the document only until a real body is available.
+export function whenBodyReady(start) {
+  if (document.body) {
+    start(document.body);
+    return;
+  }
+  const waiting = new MutationObserver(() => {
+    const body = document.body;
+    if (!body) return;
+    cancel();
+    start(body);
+  });
+  function cancel() {
+    waiting.disconnect();
+    window.removeEventListener('pagehide', leave);
+  }
+  function leave(event) {
+    if (!event.persisted) cancel();
+  }
+  waiting.observe(document, { childList:true, subtree:true });
+  window.addEventListener('pagehide', leave);
+  return cancel;
+}
+
 export function galleryContext(address) {
   const url = new URL(address);
   const match = url.pathname.match(/^\/(?:(mgallery|mini|person)\/)?board\/view\/?$/);

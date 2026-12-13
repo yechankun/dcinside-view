@@ -301,8 +301,8 @@ function portalHeader(root, undo) {
 
 // The home page appends one fixed popup per reply, all at the same
 // coordinates. Keep the original links, animations and close handlers.
-function stackNotices(undo) {
-  if (!document.body.querySelector(':scope > #alarm-popup-tmpl, :scope > .alarmPopup.fixed')) return;
+function stackNotices(body, undo) {
+  if (!body.querySelector(':scope > #alarm-popup-tmpl, :scope > .alarmPopup.fixed')) return;
   const stack = element('div', '', 'dcr-notices');
   function collect() {
     for (const popup of document.querySelectorAll('body > .alarmPopup.fixed')) {
@@ -311,7 +311,7 @@ function stackNotices(undo) {
     }
   }
   const observer = new MutationObserver(collect);
-  observer.observe(document.body, { childList:true });
+  observer.observe(body, { childList:true });
   collect();
   undo.push(() => {
     observer.disconnect();
@@ -328,9 +328,9 @@ export function mountNavigation() {
   return () => { for (const restore of undo.reverse()) restore(); };
 }
 
-export function mountLayout() {
+export function mountLayout(body) {
   const undo = [];
-  stackNotices(undo);
+  stackNotices(body, undo);
   const root = document.querySelector('.dcwrap');
   if (root) {
     portalHeader(root, undo);

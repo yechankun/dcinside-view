@@ -539,6 +539,40 @@ async function checkPagination() {
   await page.close();
 }
 
+// A cancelled or interrupted navigation can finish parsing without a body.
+// Restore it after load to catch both a null observer target and a silent
+// early return that never initializes the reader or the comment controls.
+async function checkLateBody() {
+  const page = await context.newPage();
+  const url = link(1);
+  await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8',
+    body:'<!doctype html><body><div class="dcwrap" id="top">' + navigation +
+      article.replace('가이드 본문', '본문 1') + '<div class="comment_wrap" data-post="1">댓글 1</div></div>' +
+      '<script>const detached = document.body; detached.remove();' +
+      'window.restoreBody = () => document.documentElement.append(detached);</script></body>' }));
+  async function restore(frame) {
+    await frame.waitForLoadState('load');
+    await frame.waitForFunction(() => document.documentElement.hasAttribute('data-dcr-theme'), null, { polling:20 });
+    assert.equal(await frame.evaluate(() => document.body === null), true);
+    await frame.evaluate(() => window.restoreBody());
+    for (const selector of ['[data-dcr-bookmark=article]', '[data-dc-voice-button]']) {
+      await frame.locator(selector).waitFor({ state:'attached' });
+      assert.equal(await frame.locator(selector).count(), 1);
+    }
+    assert.equal(await frame.inputValue('#memo_123'), '작성 중');
+  }
+  await page.goto(url);
+  await restore(page.mainFrame());
+  await page.waitForSelector('[data-dcr-rail]');
+  await page.goto(base + 'lists/?id=tech');
+  await page.waitForSelector('[data-dcr-tools]');
+  const frame = page.waitForEvent('framenavigated', f => f.parentFrame() === page.mainFrame() && f.url() === url);
+  await page.click('tr[data-no="1"] .gall_tit a:first-child');
+  await restore(await frame);
+  await ready(page, 1);
+  await page.close();
+}
+
 async function checkDirectoryPaint() {
   const page = await context.newPage();
   const geometry = new Map();
@@ -968,6 +1002,7 @@ try {
   await checkPagination();
   await checkPull();
   await checkSearchPull();
+  await checkLateBody();
   await checkDirectoryPaint();
   await checkRanking();
   await checkNotices();

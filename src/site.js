@@ -2,7 +2,7 @@ import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from 
 
 import { compactPost, control, element, icon, listURL, mountLayout, mountNavigation } from './layout.js';
 import { galleryRows, replaceRows } from './gallery-rows.js';
-import { homePages, isReaderFrame, portals } from './shared.js';
+import { homePages, isReaderFrame, portals, whenBodyReady } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
@@ -13,6 +13,7 @@ import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
 let unmount;
 let unmountNavigation;
 let waitingForHome;
+let cancelBodyWait;
 let reader;
 let restoreNight;
 let releasePaint;
@@ -185,7 +186,8 @@ class Explorer {
       const page = pull ? Math.max(1, this.firstPage - 1) : this.basePage;
       const list = listPage(listURL(pageURL), page);
       const result = await fetchPosts({ list, listIndex: this.listIndex(), fullList: true }, settings, request.signal);
-      if (request.signal.aborted || !this.container.isConnected || document.documentElement.hasAttribute('data-dcr-split')) return;
+      const body = document.body;
+      if (request.signal.aborted || !body?.contains(this.container) || document.documentElement.hasAttribute('data-dcr-split')) return;
       const rows = galleryRows(result.rows, list);
       // Apply the complete page in one pass. The active controls and table
       // stay mounted and the observer need not rescan our own writes.
@@ -203,7 +205,7 @@ class Explorer {
         this.pages = result.pages;
         this.scan();
       } finally {
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(body, { childList: true, subtree: true });
       }
       notify('목록을 새로고침했습니다.');
     } catch {
@@ -525,6 +527,8 @@ function apply(next) {
 
 function updatePage(next) {
   if (!next) return;
+  cancelBodyWait?.();
+  cancelBodyWait = undefined;
   const previous = settings;
   settings = next.settings;
   saved = new Set(next.urls);
@@ -549,7 +553,7 @@ function updatePage(next) {
     article = null;
     toast?.remove();
     for (const key of ['theme', 'size', 'compact', 'embedded', 'compose', 'portal', 'local-replies', 'local-best']) {
-      document.documentElement.removeAttribute('data-dcr-' + key);
+      document.documentElement?.removeAttribute('data-dcr-' + key);
     }
     return;
   }
@@ -563,9 +567,15 @@ function updatePage(next) {
     }
     return;
   }
+  cancelBodyWait = whenBodyReady(body => mountPage(body, previous));
+}
+
+function mountPage(body, previous) {
+  cancelBodyWait = undefined;
+  if (!restoreNight) theme();
   if (!embedded) {
     unmountNavigation ||= mountNavigation();
-    unmount ||= mountLayout();
+    unmount ||= mountLayout(body);
   }
   // Only the shared navigation and styles belong on an editing page.
   // Never interpret a pasted table, a link or a draft as gallery content.
@@ -580,7 +590,7 @@ function updatePage(next) {
   }
   if (article) markSaved(article.button, article.url);
   scanPage();
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(body, { childList: true, subtree: true });
 }
 
 async function refresh() {

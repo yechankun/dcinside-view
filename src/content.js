@@ -1,7 +1,8 @@
-import { appendVoice, galleryContext, isReaderFrame } from './shared.js';
+import { appendVoice, galleryContext, isReaderFrame, whenBodyReady } from './shared.js';
 
-(() => {
-  if (window !== top && !isReaderFrame()) return;
+if (window === top || isReaderFrame()) whenBodyReady(install);
+
+function install(body) {
   try { galleryContext(location.href); } catch { return; }
   if (document.documentElement.dataset.dcVoiceInstalled) return;
   document.documentElement.dataset.dcVoiceInstalled = 'true';
@@ -65,7 +66,7 @@ import { appendVoice, galleryContext, isReaderFrame } from './shared.js';
     queued = true;
     requestAnimationFrame(scan);
   });
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(body, { childList: true, subtree: true });
   scan();
 
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
@@ -97,4 +98,4 @@ import { appendVoice, galleryContext, isReaderFrame } from './shared.js';
       } catch (error) { respond({ ok: false, error: error.message }); }
     }
   });
-})();
+}
