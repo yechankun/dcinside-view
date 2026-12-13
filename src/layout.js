@@ -53,6 +53,7 @@ function navigation(root, undo) {
   const header = root.querySelector(':scope > .dcheader');
   if (!header) return;
   const rail = element('aside');
+  rail.id = 'dcr-rail';
   rail.dataset.dcrRail = '';
   rail.setAttribute('aria-label', '디시인사이드 탐색');
   root.prepend(rail);

@@ -3,13 +3,14 @@ import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from 
 import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
 import { categories, isReaderFrame } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
-import { suspendNightMode } from './theme.js';
+import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
 import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
 
 let unmount;
 let reader;
 let restoreNight;
+let releasePaint;
 const pageURL = location.href;
 const embedded = isReaderFrame();
 const composing = location.hostname === 'gall.dcinside.com' &&
@@ -359,6 +360,18 @@ function theme() {
 }
 
 function apply(next) {
+  try {
+    updatePage(next);
+  } finally {
+    if (!next?.settings?.enabled || document.readyState !== 'loading') {
+      releasePaint?.();
+      releasePaint = undefined;
+    }
+  }
+}
+
+function updatePage(next) {
+  if (!next) return;
   const previous = settings;
   settings = next.settings;
   saved = new Set(next.urls);
@@ -410,8 +423,8 @@ async function refresh() {
   const current = ++revision;
   let response;
   try { response = await chrome.runtime.sendMessage({ type: 'READING_STATE' }); }
-  catch { return; } // The extension may have been reloaded in another tab.
-  if (current === revision && response?.ok) apply(response);
+  catch { /* The extension may have been reloaded in another tab. */ }
+  if (current === revision) apply(response?.ok ? response : null);
 }
 
 const supported = composing || location.hostname === 'search.dcinside.com' ||
@@ -420,12 +433,15 @@ const supported = composing || location.hostname === 'search.dcinside.com' ||
 
 if (window === top ? supported : embedded && postURL(pageURL)) {
   if (embedded) frameControls();
+  else releasePaint = holdFirstPaint();
   chrome.runtime.onMessage.addListener((request, sender) => {
     if (sender.id === chrome.runtime.id && request?.type === 'REFRESH_READING') refresh();
   });
   systemDark.addEventListener('change', theme);
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-  document.addEventListener('DOMContentLoaded', () => {
+  // The parser has finished at interactive. Do not wait for unrelated
+  // deferred scripts, ads or images before showing the reader.
+  document.addEventListener('readystatechange', () => {
     if (settings?.enabled) apply({ settings, urls: saved });
   }, { once: true });
   refresh();

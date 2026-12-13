@@ -1,3 +1,43 @@
+// Hold the first render only on supported top-level pages. DC can stream
+// its header long before we can safely move it or build the post index.
+export function holdFirstPaint() {
+  let root, blocker;
+  const waiting = new MutationObserver(prepare);
+  function prepare() {
+    if (!document.documentElement) return;
+    if (!root) {
+      root = document.documentElement;
+      root.setAttribute('data-dcr-boot', '');
+      waiting.disconnect();
+      waiting.observe(root, { childList: true });
+    }
+    if (!document.head) return;
+    waiting.disconnect();
+    // Keep the previous frame during a reload when the parser is still
+    // in <head>. For a complete first chunk, site.css covers the gap.
+    if (document.body) return;
+    blocker = document.createElement('link');
+    blocker.rel = 'expect';
+    blocker.href = '#dcr-rail';
+    blocker.setAttribute('blocking', 'render');
+    document.head.append(blocker);
+  }
+  function release() {
+    clearTimeout(timeout);
+    waiting.disconnect();
+    blocker?.remove();
+    root?.removeAttribute('data-dcr-boot');
+    window.removeEventListener('pagehide', release);
+  }
+  // A stalled worker, interrupted navigation or failed page script must
+  // never leave the site hidden. Normal loads release synchronously.
+  const timeout = setTimeout(release, 2500);
+  window.addEventListener('pagehide', release);
+  waiting.observe(document, { childList: true });
+  prepare();
+  return release;
+}
+
 // DC adds dark.css with or without an id, sometimes after DOMContentLoaded.
 // Suspend its media query without touching the user's cookie or removing the
 // link that DC's own theme switch relies on.

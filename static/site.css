@@ -1,5 +1,10 @@
 @keyframes dcr-spin { to { transform:rotate(1turn) } }
 
+/* Keep layout measurements and the site's scripts working while Chrome
+   reads the extension settings and the navigation is being assembled. */
+html[data-dcr-boot]:not([data-dcr-theme]) { color-scheme:light dark; background:Canvas !important }
+html[data-dcr-boot] > body { opacity:0 !important; transition:none !important; pointer-events:none !important }
+
 /* Desktop reading layout. No unscoped resets, so disabling the extension
    hands layout back to the original stylesheet in one operation. */
 html[data-dcr-theme] {

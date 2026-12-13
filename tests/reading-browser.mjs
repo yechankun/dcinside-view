@@ -60,6 +60,115 @@ async function open(url) {
   await page.goto(url);
   return page;
 }
+// Stop the parser after DC has emitted the native header and table, then
+// hold a deferred script separately. This exposes the flash a final DOM
+// snapshot would miss, both on the first visit and a cache-free reload.
+async function checkFirstPaint(enabled) {
+  const page = await context.newPage();
+  const url = base + 'lists/?id=paint';
+  const early = base + 'pause.js', late = base + 'deferred.js';
+  await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8',
+    body:'<!doctype html><html><head><script defer src="' + late + '"></script></head>' +
+      '<body><div class="dcwrap" id="top">' + navigation + board + '<script src="' + early + '"></script></div></body></html>' }));
+  await page.addInitScript(() => {
+    window.nativeFrames = 0;
+    const check = () => {
+      if (document.querySelector('#top > .dcheader') && getComputedStyle(document.body).opacity !== '0') window.nativeFrames++;
+      if (document.readyState !== 'complete') requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+  for (const reload of enabled ? [false, true] : [false]) {
+    const parser = Promise.withResolvers(), deferred = Promise.withResolvers();
+    const pause = promise => async route => {
+      await promise;
+      await route.fulfill({ contentType:'application/javascript', body:'void 0;' });
+    };
+    await page.route(early, pause(parser.promise), { times:1 });
+    await page.route(late, pause(deferred.promise), { times:1 });
+    try {
+      if (reload) await page.reload({ waitUntil:'commit' });
+      else await page.goto(url, { waitUntil:'commit' });
+      await page.waitForFunction(on => document.querySelector('#top > .dcheader') && (on ?
+        document.documentElement.dataset.dcrTheme === 'dark' : !document.documentElement.hasAttribute('data-dcr-boot')),
+      enabled, { polling:20 });
+      assert.deepEqual(await page.evaluate(() => [document.readyState, getComputedStyle(document.body).opacity]),
+        ['loading', enabled ? '0' : '1']);
+      parser.resolve();
+      await page.waitForFunction(() => document.readyState === 'interactive', null, { polling:20 });
+      assert.deepEqual(await page.evaluate(() => [
+        getComputedStyle(document.body).opacity, !!document.querySelector('[data-dcr-rail]'),
+        !!document.querySelector('[data-dcr-tools]'), !!document.querySelector('[data-dcr-boot], link[rel=expect]'),
+      ]), ['1', enabled, enabled, false]);
+      deferred.resolve();
+      await page.waitForLoadState('load');
+      if (enabled) assert.equal(await page.evaluate(() => window.nativeFrames), 0);
+    } finally {
+      parser.resolve();
+      deferred.resolve();
+    }
+  }
+  await page.close();
+}
+
+async function checkRealtimeBest() {
+  const page = await context.newPage();
+  const home = 'https://www.dcinside.com/';
+  const best = no => 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + no;
+  const item = no => '<a class="row" href="' + best(no) + '"><span class="tit"><span>글 ' + no + '</span></span></a>';
+  const rows = start => '<div class="rtb-list"><div class="rtb-page" data-page="1" style="display:none">' +
+    item(999) + '</div><div class="rtb-page" data-page="2">' + Array.from({ length:10 }, (_, i) =>
+      item(start + i)).join('') + '</div></div>';
+  const body = '<!doctype html><div class="dcwrap" id="top">' + navigation + '<main class="main_content">' +
+    '<section class="rtb10" id="rtb10"><button class="c-tab on">실시간 베스트</button>' +
+    '<b class="rtb-now">2</b><span class="rtb-total">5</span><div class="c-filter rtb-seg-new">' +
+    '<input type="checkbox" value="life" checked><input type="checkbox" value="tech"></div>' + rows(1) + '</section>' +
+    '<section class="rtb10 rtb10-more" id="rtb10-more">' + rows(11) + '</section></main></div>';
+  await page.route(home, route => route.fulfill({ contentType:'text/html; charset=utf-8', body }));
+  const requests = [];
+  await page.route(home + 'main/realtime_best_page**', route => {
+    const request = route.request(), params = new URL(request.url()).searchParams;
+    const n = Number(params.get('page'));
+    requests.push([n, params.get('_dcbest'), params.get('tf'), request.headers()['x-requested-with']]);
+    return route.fulfill({ json:{ page:n, total_pages:5, cards:[{ no:'1', subject:'고정글' }],
+      items:Array.from({ length:16 }, (_, i) => ({ no:String(n * 100 + i), subject:'새 글 ' + i,
+        total_comment:i + 1, gall_name:'갤러리', conv_copy_date:'12:24' })) } });
+  });
+  await page.goto(home);
+  await page.waitForSelector('[data-dcr-rail]');
+  await page.locator('#rtb10-more .row:visible').first().click();
+  await ready(page, 11);
+  const entries = page.locator('.dcr-entries'), links = entries.locator('a');
+  assert.equal(await page.textContent('.dcr-context b'), '실시간 베스트');
+  assert.equal(await links.count(), 20);
+  assert.equal(await links.first().getAttribute('href'), best(1));
+  assert.equal(await page.inputValue('.dcr-pager input'), '2');
+  await pane(page).locator('textarea').fill('실베 댓글 작성 중');
+  await entries.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await links.nth(35).waitFor();
+  assert.equal(await links.count(), 36);
+  assert.equal(await links.nth(20).getAttribute('href'), best(300));
+  assert.equal(await links.nth(20).locator('small').textContent(), '갤러리 · 12:24');
+  assert.equal(await links.nth(20).locator('strong').textContent(), '새 글 0 [1]');
+  await page.fill('.dcr-pager input', '5');
+  await page.press('.dcr-pager input', 'Enter');
+  await page.waitForSelector('.dcr-entries a[href$="no=500"]');
+  assert.ok(await page.isDisabled('.dcr-page-next'));
+  await page.click('.dcr-refresh');
+  await page.waitForSelector('.dcr-refresh:enabled');
+  assert.deepEqual(requests, [3, 5, 5].map(n => [n, '10', 'tech', 'XMLHttpRequest']));
+  assert.equal(await pane(page).locator('textarea').inputValue(), '실베 댓글 작성 중');
+  assert.equal(await page.getAttribute('.dcr-back', 'href'), home);
+  await links.nth(1).click();
+  await ready(page, 500);
+  assert.equal(page.url(), home);
+  await page.click('.dcr-back');
+  await page.locator('#rtb10 .row:visible').first().click();
+  await ready(page, 1);
+  assert.equal(await links.count(), 20);
+  await page.close();
+}
+
 async function checkPagination() {
   const page = await context.newPage();
   const filters = '&exception_mode=recommend&search_head=10';
@@ -306,6 +415,7 @@ try {
   const bg = () => list.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.equal(await bg(), 'rgb(255, 255, 255)');
   assert.equal(await panel.isChecked('#enabled'), false);
+  await checkFirstPaint(false);
   const nativeTheme = () => home.evaluate(() => [getComputedStyle(document.body).backgroundColor,
     document.documentElement.classList.contains('rtb-dark'), document.querySelector('link').getAttribute('media')]);
   assert.deepEqual(await nativeTheme(), ['rgb(21, 21, 21)', true, null]);
@@ -382,6 +492,7 @@ try {
   await panel.click('#settingsTab');
   await panel.click('input[value=dark]');
   await list.waitForSelector('html[data-dcr-theme=dark]');
+  await checkFirstPaint(true);
   await view.waitForSelector('html[data-dcr-theme=dark]');
   assert.equal(await bg(), 'rgb(25, 26, 29)');
   await panel.click('input[value=auto]');
@@ -512,6 +623,7 @@ try {
   assert.deepEqual(navigations, []);
   await checkListRefresh();
   await checkPagination();
+  await checkRealtimeBest();
   await checkCategories();
   for (const page of [results, home]) {
     const start = page.url();

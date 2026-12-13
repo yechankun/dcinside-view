@@ -24,11 +24,51 @@ export function readPost(row, search, base) {
   };
 }
 
-// The main page has its own live feed rather than a gallery table. Only
-// collect the visible page, not the other slides or duplicate thumbnails.
+// The home page splits one real-time best page across two sections and
+// keeps previous pages hidden. A click in either half opens the same list.
+function realtimeSource(feed) {
+  const main = document.getElementById('rtb10');
+  const page = Number(feed.dataset.page || main?.querySelector('.rtb-now')?.textContent);
+  const last = Number(main?.querySelector('.rtb-total')?.textContent);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(last) || last < page) return;
+  const sections = document.querySelectorAll('#rtb10 .rtb-list .rtb-page, #rtb10-more .rtb-list .rtb-page');
+  const posts = [...sections].filter(node => Number(node.dataset.page) === page).flatMap(node => feedPosts(node));
+  if (!posts.length) return;
+  const excluded = [...main.querySelectorAll('.c-filter.rtb-seg-new input[type=checkbox]:not(:checked)')]
+    .map(input => input.value).filter(value => /^[a-z]{1,24}$/.test(value));
+  return { list: location.href, label: '실시간 베스트', feed: { realtime: true, excluded }, posts, pages: { page, last } };
+}
+
+// Only use the post number from the feed to construct a gallery URL.
+// Titles and other server-provided text are rendered as text nodes.
+function realtimePage(data, requested) {
+  const page = Number(data?.page), last = Number(data?.total_pages);
+  if (page !== requested || !Number.isSafeInteger(last) || last < page || !Array.isArray(data.items)) {
+    throw new Error('Invalid real-time best page');
+  }
+  const cards = Array.isArray(data.cards) ? data.cards : [];
+  const posts = [];
+  for (const item of [...cards, ...data.items]) {
+    if (!/^\d+$/.test(item?.no) || typeof item.subject !== 'string' || !item.subject.trim()) continue;
+    posts.push({
+      url: 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + item.no,
+      title: item.subject.trim().slice(0, 180), subject: String(item.gall_name || '').slice(0, 64),
+      date: String(item.conv_copy_date || '').slice(0, 18),
+      replies: Number(String(item.total_comment || '').replace(/\D/g, '')) || 0,
+    });
+    if (posts.length === 100) break;
+  }
+  if (!posts.length) throw new Error('Missing real-time best posts');
+  return { posts, pages: { page, last } };
+}
+
 export function feedSource(link) {
   const feed = link.closest('.rtb-page, .tab_container, .left_content');
   if (!feed || !link.closest('.main_content, #container')) return;
+  if (location.origin === 'https://www.dcinside.com' && feed.matches('.rtb-page') && feed.closest('.rtb-list')) {
+    const realtime = realtimeSource(feed);
+    if (realtime) return realtime;
+  }
   const selector = feed.matches('.rtb-page') ? '.rtb-page' : feed.matches('.tab_container') ? '.tab_container' : '.left_content';
   const category = categories.get(location.origin);
   return {
@@ -100,11 +140,20 @@ export function selectPosts(posts, { scope = 'all', query = '', sort, fold, show
 export async function fetchPosts(source, settings, signal) {
   const list = new URL(source.list);
   if (list.origin !== location.origin || postURL(list.href)) throw new Error('Invalid list address');
-  const response = await fetch(list, {
+  const realtime = source.feed?.realtime && list.origin === 'https://www.dcinside.com';
+  const target = realtime ? new URL('/main/realtime_best_page', list) : list;
+  if (realtime) {
+    target.searchParams.set('page', source.requestedPage);
+    target.searchParams.set('_dcbest', '10');
+    if (source.feed.excluded.length) target.searchParams.set('tf', source.feed.excluded.join(','));
+  }
+  const response = await fetch(target, {
     mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+    headers: realtime ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } : undefined,
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
   });
   if (!response.ok) throw new Error('List request failed');
+  if (realtime) return realtimePage(await response.json(), source.requestedPage);
   const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
   if (source.feed) {
     const feed = doc.querySelectorAll(source.feed.selector)[source.feed.index];
