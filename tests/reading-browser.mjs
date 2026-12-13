@@ -693,6 +693,39 @@ async function checkDirectoryControls() {
   return page;
 }
 
+async function checkDirectorySizing() {
+  const page = await context.newPage();
+  const column = '<div class="cate"><ul><li><a href="#open">첫 갤러리</a></li></ul></div>';
+  const directory = type => '<article class="category_listwrap"><section class="' + type +
+    '"><div class="cate_wrap" id="categ_listwrap"><div class="cate_box"><div class="section_cate">' +
+    column + column + '</div></div></div></section></article>';
+  for (const minor of [false, true]) {
+    const url = minor ? 'https://gall.dcinside.com/m' : 'https://enter.dcinside.com/';
+    // The category home repeats the directory ID. /m uses a different
+    // selector to measure every column on ready and again on resize.
+    const body = '<!doctype html><div class="dcwrap" id="top">' + navigation + '<main id="container"><script src="/sidebar.js"></script>' +
+      (minor ? '' : directory('cate_gall_box')) + directory('cate_mgall_box') + '</main></div>' +
+      '<script>document.addEventListener("DOMContentLoaded", () => document.body.dataset.measured = ' +
+      'document.querySelectorAll("' + (minor ? '.cate ul' : '.cate_box .cate') + '").length)</script>';
+    await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body }));
+    const parser = Promise.withResolvers();
+    await page.route(new URL('/sidebar.js', url).href, async route => {
+      await parser.promise;
+      await route.fulfill({ contentType:'text/javascript', body:'' });
+    });
+    try {
+      await page.goto(url, { waitUntil:'commit' });
+      await page.waitForSelector('[data-dcr-rail]');
+    } finally { parser.resolve(); }
+    await page.waitForLoadState('domcontentloaded');
+    assert.equal(await page.getAttribute('body', 'data-measured'), '0');
+    assert.equal(await page.locator(minor ? '.dcr-directory-column' : '.dcr-directory-row').count(), 2);
+    await page.locator('.cate_mgall_box a').last().click();
+    assert.equal(page.url(), url + '#open');
+  }
+  return page;
+}
+
 async function checkCategories() {
   const page = await context.newPage();
   const item = (n, image, hidden) => '<li' + (hidden ? ' style="display:none"' : '') + '><a href="' + link(n) + '">' +
@@ -828,6 +861,115 @@ async function checkListRefresh() {
   await ready(page, 11);
   await page.close();
 }
+async function checkGalleryLayers(panel) {
+  const page = await context.newPage();
+  const url = base + 'lists/?id=layers';
+  const body = `<!doctype html><style>
+    .pop_wrap { position:absolute; border:1px solid; background:white }
+    .pop_info, .minor_ranking_box { background:#f3f3f3 }
+    .favorite_list { width:418px } .empty_box { height:190px }
+    .pop_hot_mgall { width:950px }
+    </style><div class="dcwrap" id="top">${navigation.replace('<div class="visit_bookmark"></div>', `
+      <div class="visit_bookmark"><div class="newvisit_history">
+        <div id="my_favorite" class="pop_wrap" style="right:-1px;top:79px;display:none">
+          <div class="pop_content favorite_list"><div class="pop_info"><p>즐겨찾기 안내</p></div>
+            <div class="empty_box">등록된 갤러리가 없습니다.</div>
+            <button class="btn_apply" onclick="this.closest('.pop_wrap').style.display='none'">저장</button>
+          </div>
+        </div>
+      </div></div>`)}
+      <main id="container" class="listwrap"><section class="left_content">
+        <div class="page_head"><div class="fl"><h2>갤러리</h2><button class="favorite">별</button></div>
+          <div class="fr gall_issuebox"><button class="relate" onclick="document.getElementById('relation_popup').style.display='block'">연관 갤러리</button></div>
+        </div>
+        <div class="issue_wrap"><div class="issuebox">
+          <div id="relation_popup" class="pop_wrap" style="display:none"><div class="relation_wrap" style="width:419px">
+            <div class="inner"><div class="pop_info"><p>추천 갤러리</p></div>
+            <button onclick="this.closest('.pop_wrap').style.display='none'">닫기</button></div>
+          </div></div>
+          <div class="issue_contentbox"><div class="minor_intro_box">
+            <div class="mintro_imgbox in_img"><span class="cover"></span></div><div class="mintro_txt">소개</div>
+          </div><div class="minor_ranking_box">순위
+            <div id="hot_rank_pop2" class="pop_wrap" style="right:0"><div class="pop_hot_mgall">전체 순위</div></div>
+          </div></div>
+        </div></div>
+        <button id="edit" onclick="document.getElementById('my_favorite').style.display='block'">즐겨찾기</button>
+      </section></main></div>`;
+  await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body }));
+  await page.goto(url);
+  await page.waitForSelector('.dcr-about');
+  const inside = async selector => {
+    const { x, y, width, height } = await page.locator(selector).boundingBox();
+    assert.ok(x >= 0 && y >= 0 && x + width <= page.viewportSize().width && y + height <= page.viewportSize().height, selector);
+  };
+  const surface = selector => page.locator(selector).evaluate(node => getComputedStyle(node).backgroundColor);
+  for (const [width, theme, color] of [[1440, 'light', 'rgb(246, 247, 248)'], [960, 'dark', 'rgb(20, 21, 24)']]) {
+    await page.setViewportSize({ width, height:520 });
+    await panel.click('input[value=' + theme + ']');
+    await page.waitForSelector('html[data-dcr-theme=' + theme + ']');
+    await page.click('#edit');
+    await inside('#my_favorite');
+    assert.equal(await surface('#my_favorite .pop_info'), color);
+    await page.click('#my_favorite .btn_apply');
+    assert.equal(await page.isVisible('#my_favorite'), false);
+    for (const expanded of [false, true]) {
+      assert.equal(await page.isVisible('.issue_wrap'), expanded);
+      const title = await page.locator('h2').boundingBox();
+      const star = await page.locator('.favorite').boundingBox();
+      assert.ok(star.y < title.y + title.height);
+      await page.click('button.relate');
+      await inside('#relation_popup');
+      assert.equal(await surface('#relation_popup .pop_info'), color);
+      await page.click('#relation_popup button');
+      if (expanded) {
+        assert.equal(await surface('.minor_ranking_box'), color);
+        await inside('#hot_rank_pop2');
+      }
+      await page.click('.dcr-about');
+    }
+  }
+  await panel.click('input[value=light]');
+  await page.close();
+}
+
+async function checkPageScale(panel) {
+  const urls = ['https://enter.dcinside.com/', 'https://event.dcinside.com/', 'https://enter.dcinside.com/other'];
+  const pages = await Promise.all(urls.map(open));
+  const ids = await panel.evaluate(async urls => {
+    const tabs = await chrome.tabs.query({});
+    return urls.map(url => tabs.find(tab => tab.url === url).id);
+  }, urls);
+  const expectZoom = (scope, factors) => panel.waitForFunction(async ({ ids, scope, factors }) => {
+    for (const [i, id] of ids.entries()) {
+      if ((await chrome.tabs.getZoomSettings(id)).scope !== (i === 2 ? 'per-origin' : scope)) return false;
+      if (Math.abs(await chrome.tabs.getZoom(id) - factors[i]) > 0.001) return false;
+    }
+    return true;
+  }, { ids, scope, factors });
+  // Only one origin has a saved zoom in this disposable test profile.
+  await panel.evaluate(id => chrome.tabs.setZoom(id, 0.8), ids[0]);
+  assert.equal(await panel.inputValue('#pageScale'), '0');
+  await panel.click('#enabled');
+  await pages[0].waitForSelector('[data-dcr-theme]');
+  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await panel.selectOption('#pageScale', '90');
+  await expectZoom('per-tab', [0.9, 0.9, 0.8]);
+  await pages[0].reload();
+  await expectZoom('per-tab', [0.9, 0.9, 0.8]);
+  await panel.selectOption('#pageScale', '0');
+  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await panel.selectOption('#pageScale', '110');
+  await expectZoom('per-tab', [1.1, 1.1, 0.8]);
+  await panel.click('#enabled');
+  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await panel.evaluate(id => chrome.tabs.setZoom(id, 0), ids[0]);
+  await panel.click('#enabled');
+  await panel.selectOption('#pageScale', '0');
+  await expectZoom('per-origin', [1, 1, 1]);
+  await panel.click('#enabled');
+  await Promise.all(pages.map(page => page.close()));
+}
+
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const panelURL = 'chrome-extension://' + new URL(worker.url()).hostname + '/panel.html';
@@ -851,11 +993,15 @@ try {
     }
     return respond();
   });
+  const panel = await open(panelURL);
+  await checkPageScale(panel);
+  await panel.click('#enabled');
+  await checkGalleryLayers(panel);
+  await panel.click('#enabled');
   const list = await open(base + 'lists/?id=tech');
   const view = await open(link(1));
   const results = await open('https://search.dcinside.com/post/q/test');
   const home = await open('https://www.dcinside.com/');
-  const panel = await open(panelURL);
   await view.waitForSelector('[data-dc-voice-button]');
   const initial = await list.evaluate(() => document.body.innerHTML);
   const rows = () => list.locator('tr[data-no]:visible').evaluateAll(nodes => nodes.map(n => Number(n.dataset.no)));
@@ -1076,6 +1222,7 @@ try {
   await checkLateBody();
   await checkDirectoryPaint();
   const directoryPage = await checkDirectoryControls();
+  const minorPage = await checkDirectorySizing();
   await checkRanking();
   await checkNotices();
   await checkRealtimeBest();
@@ -1120,6 +1267,9 @@ try {
   await directoryPage.waitForSelector('#underList.cate_box.block_line');
   assert.equal(await directoryPage.locator('.category_listwrap .cate_box .cate').count(), 3);
   await directoryPage.close();
+  await minorPage.waitForSelector('.cate_mgall_box .cate ul');
+  assert.equal(await minorPage.locator('.dcr-directory-column').count(), 0);
+  await minorPage.close();
   assert.equal(list.url(), base + 'lists/?id=tech');
   assert.deepEqual(navigations, []);
   assert.equal(await list.evaluate(() => document.body.innerHTML), initial);

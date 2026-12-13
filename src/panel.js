@@ -1,8 +1,9 @@
-import { defaults, postURL, preferences } from './reading.js';
+import { defaults, pageScales, postURL, preferences } from './reading.js';
 import { newer } from './release.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('settings');
+for (const value of pageScales) byId('pageScale').add(new Option(value + '%', value));
 const version = chrome.runtime.getManifest().version;
 function displayUpdate(info) {
   const ready = newer(info?.version, version);
@@ -73,7 +74,7 @@ function displaySettings(data) {
   for (const [key, value] of Object.entries(settings)) {
     const input = form.elements.namedItem(key);
     if (typeof value === 'boolean') input.checked = value;
-    else if (input.value !== value && input !== document.activeElement) input.value = value;
+    else if (input.value !== String(value) && input !== document.activeElement) input.value = value;
   }
   byId('details').disabled = !settings.enabled;
 }
@@ -85,6 +86,7 @@ form.addEventListener('input', async () => {
     const input = form.elements.namedItem(key);
     settings[key] = input.type === 'checkbox' ? input.checked : input.value;
   }
+  settings.pageScale = Number(settings.pageScale);
   byId('details').disabled = !settings.enabled;
   try {
     await chrome.storage.local.set({ reading: preferences(settings) });

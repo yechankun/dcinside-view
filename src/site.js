@@ -598,12 +598,28 @@ function mountPage(body, previous) {
   observer.observe(body, { childList: true, subtree: true });
 }
 
+let appliedScale = 0;
+let scaleQueue = Promise.resolve();
+
+// A split reader or mall iframe inherits its parent tab's zoom. Serialize
+// quick popup changes so a late response cannot undo a reset.
+function syncScale() {
+  if (window !== top) return;
+  scaleQueue = scaleQueue.then(async () => {
+    const target = settings?.enabled ? settings.pageScale : 0;
+    if (target === appliedScale) return;
+    appliedScale = await chrome.runtime.sendMessage({ type:'SYNC_PAGE_SCALE', managed:!!appliedScale }) || 0;
+  }).catch(() => {});
+}
+
 async function refresh() {
   const current = ++revision;
   let response;
   try { response = await chrome.runtime.sendMessage({ type: 'READING_STATE' }); }
   catch { /* The extension may have been reloaded in another tab. */ }
-  if (current === revision) apply(response?.ok ? response : null);
+  if (current !== revision) return;
+  apply(response?.ok ? response : null);
+  if (response?.ok) syncScale();
 }
 
 const supported = home || composing || portal || location.hostname === 'search.dcinside.com' ||
@@ -616,7 +632,12 @@ if (window === top ? supported : inMall || (embedded && postURL(pageURL))) {
     if (sender.id === chrome.runtime.id && request?.type === 'REFRESH_READING') refresh();
   });
   systemDark.addEventListener('change', theme);
-  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      appliedScale = 0;
+      refresh();
+    }
+  });
   // The parser has finished at interactive. Do not wait for unrelated
   // deferred scripts, ads or images before showing the reader.
   document.addEventListener('readystatechange', () => {

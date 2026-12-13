@@ -82,6 +82,47 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   return true;
 });
 
+// A per-tab override ends on navigation. Never write the selected scale
+// to the origin shared by other tabs.
+async function syncPageScale(sender, managed) {
+  const id = sender.tab.id;
+  const [{ reading }, zoom] = await Promise.all([
+    chrome.storage.local.get('reading'), chrome.tabs.getZoomSettings(id),
+  ]);
+  const settings = preferences(reading);
+  const scale = settings.enabled ? settings.pageScale : 0;
+  if (zoom.mode !== 'automatic' || (!managed && zoom.scope === 'per-tab')) return 0;
+  const current = async () => {
+    const tab = await chrome.tabs.get(id);
+    return !tab.pendingUrl && tab.url?.startsWith(sender.origin + '/');
+  };
+  if (!(await current())) return 0;
+  if (!scale) {
+    if (managed && zoom.scope === 'per-tab') {
+      // Without a saved site zoom, Chrome adopts the last tab factor
+      // when returning to per-origin. Clear the temporary factor first.
+      await chrome.tabs.setZoom(id, 0);
+      await chrome.tabs.setZoomSettings(id, { mode:'automatic', scope:'per-origin' });
+    }
+    return 0;
+  }
+  if (zoom.scope !== 'per-tab') {
+    await chrome.tabs.setZoomSettings(id, { mode:'automatic', scope:'per-tab' });
+  }
+  // Never set a zoom factor in the persistent scope after a navigation.
+  const [samePage, active] = await Promise.all([current(), chrome.tabs.getZoomSettings(id)]);
+  if (!samePage || active.mode !== 'automatic' || active.scope !== 'per-tab') return 0;
+  await chrome.tabs.setZoom(id, scale / 100);
+  return scale;
+}
+
+chrome.runtime.onMessage.addListener((request, sender, respond) => {
+  if (request?.type !== 'SYNC_PAGE_SCALE' || sender.id !== chrome.runtime.id ||
+      sender.frameId !== 0 || !sender.tab?.id || !(origins.includes(sender.origin) || portals.has(sender.origin))) return;
+  syncPageScale(sender, request.managed === true).then(respond, () => respond(0));
+  return true;
+});
+
 // Keep the voice credentials in trusted storage. Page scripts can only request
 // reading preferences and the canonical addresses needed for bookmark icons.
 let saveQueue = Promise.resolve();

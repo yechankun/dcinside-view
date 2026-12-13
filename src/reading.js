@@ -1,14 +1,16 @@
 import { galleryContext } from './shared.js';
 
 export const MAX_SAVED = 200;
+export const pageScales = [70, 75, 80, 85, 90, 95, 100, 110, 125, 150];
 export const defaults = {
-  enabled: false, theme: 'light', size: 'normal', compact: false, fold: true, interest: '', exclude: '',
+  enabled: false, theme: 'light', pageScale: 0, size: 'normal', compact: false, fold: true, interest: '', exclude: '',
 };
 
 export function preferences(raw = {}) {
   return {
     enabled: raw?.enabled === true,
     theme: ['dark', 'auto'].includes(raw?.theme) ? raw.theme : 'light',
+    pageScale: pageScales.includes(raw?.pageScale) ? raw.pageScale : defaults.pageScale,
     size: ['small', 'large'].includes(raw?.size) ? raw.size : 'normal',
     compact: raw?.compact === true,
     fold: raw?.fold !== false,

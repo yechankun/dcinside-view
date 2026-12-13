@@ -100,6 +100,15 @@ function navigation(root, undo) {
   rail.append(saved);
   move(header.querySelector('.btn_visit'), rail, undo);
   move(root.querySelector(':scope > .visit_bookmark'), rail, undo);
+  // The account menu can open the same editor while the rail is hidden.
+  // DC checks the editor's position (absolute vs fixed) to toggle it.
+  const favorite = rail.querySelector('#my_favorite');
+  if (favorite) {
+    const host = element('div', '', 'dcr-favorite-host');
+    root.append(host);
+    undo.push(() => host.remove());
+    move(favorite, host, undo);
+  }
   const bottom = element('div', '', 'dcr-rail-end');
   bottom.append(secondary);
   move(header.querySelector('.area_links'), bottom, undo);
@@ -146,6 +155,11 @@ function galleryIntro(root, undo) {
   const heading = root.querySelector('.left_content .page_head h2');
   const intro = root.querySelector('.left_content .issue_wrap');
   if (!heading || !intro?.querySelector('.issuebox')) return;
+  // These header actions have their layers inside the collapsible intro.
+  // Keep the native nodes and handlers available in both states.
+  for (const layer of intro.querySelectorAll('#relation_popup, #user_block')) {
+    move(layer, heading.closest('.page_head'), undo);
+  }
   const button = control('down', '갤러리 소개 펼치기', 'dcr-about');
   heading.after(button);
   const summary = intro.querySelector('.mintro_txt')?.textContent.trim();
@@ -190,18 +204,23 @@ function categoryMenu(root, undo) {
   undo.push(() => nav.remove());
 }
 
-// gall_main's ready callback measures every .cate in each .cate_box,
-// temporarily laying out even the hidden pages. Opt just the directory
-// rows out before that callback. Keep .cate, page classes and IDs intact
-// so the site's paging, previews and "more" menus still own their nodes.
-function directoryRows(root, undo) {
-  if (location.hostname !== 'gall.dcinside.com' || location.pathname !== '/') return;
-  const directory = root.querySelector('#container > .category_listwrap .cate_wrap');
-  if (!directory) return;
-  const rows = directory.querySelectorAll(':scope > .cate_box, :scope > .cate_bind > .cate_box');
-  for (const row of rows) row.classList.replace('cate_box', 'dcr-directory-row');
+// gall_main measures every .cate_box (including hidden pages). Category
+// tabs have two directories, sometimes with the same ID. On /m the site
+// instead registers .cate ul with matchHeight on ready, load and resize.
+// Opt out before ready, retaining the original nodes and paging selectors.
+function sizeDirectories(root, undo) {
+  const minor = location.hostname === 'gall.dcinside.com' && /^\/m\/?$/.test(location.pathname);
+  if (!minor && !(location.pathname === '/' && homePages.has(location.origin))) return;
+  const selector = minor
+    ? '.cate_mgall_box .cate_box > .section_cate > .cate'
+    : ':is(.cate_wrap,.cate_bind) > .cate_box';
+  const nodes = root.querySelectorAll('#container > .category_listwrap ' + selector);
+  if (!nodes.length) return;
+  const original = minor ? 'cate' : 'cate_box';
+  const replacement = minor ? 'dcr-directory-column' : 'dcr-directory-row';
+  for (const node of nodes) node.classList.replace(original, replacement);
   undo.push(() => {
-    for (const row of rows) row.classList.replace('dcr-directory-row', 'cate_box');
+    for (const node of nodes) node.classList.replace(replacement, original);
   });
 }
 
@@ -348,7 +367,7 @@ export function mountLayout(body) {
   stackNotices(body, undo);
   const root = document.querySelector('.dcwrap');
   if (root) {
-    directoryRows(root, undo);
+    sizeDirectories(root, undo);
     portalHeader(root, undo);
     galleryIntro(root, undo);
     // DC clears the guest password label after DOMContentLoaded.

@@ -76,6 +76,9 @@ test('이벤트와 디시몰 내부 디시콘 화면에서만 전용 테마를 �
 
 test('화면 개선은 설치 시 꺼져 있고 잘못된 설정·인증 정보는 제외한다', () => {
   assert.equal(defaults.enabled, false);
+  assert.equal(preferences({}).pageScale, 0);
+  assert.equal(preferences({ pageScale:90 }).pageScale, 90);
+  assert.equal(preferences({ pageScale:900 }).pageScale, 0);
   assert.deepEqual(preferences({ theme: 'pink', enabled: 1, interest: 7, size: 'x', voiceDevice: 'token' }), defaults);
   assert.deepEqual(preferences(null), defaults);
   assert.equal(preferences({ exclude: 'abc'.repeat(200) }).exclude.length, 300);

@@ -51,6 +51,11 @@ fieldset:disabled * { cursor:default }
 .choices label:has(:checked) { z-index:1 }
 .choices :checked + span { font-weight:600; border-color:var(--accent); color:var(--accent) }
 .choices input:focus-visible + span { outline:2px solid var(--accent) }
+#pageScale {
+  flex:0 1 225px; height:33px; border:1px solid var(--edge); border-radius:4px; padding-inline:10px;
+  font:inherit; font-size:13px; color:var(--text); background:var(--paper); cursor:pointer;
+}
+#pageScale:disabled { cursor:default }
 .size label:first-child span { font-size:12px }
 .size label:last-child span { font-size:15px }
 .checks { gap:24px; margin:16px 0 }
@@ -81,7 +86,7 @@ li button:hover { color:#c13347; background:var(--hover) }
   header { margin-bottom:27px }
   h1 { font-size:20px }
   .master { margin-block:28px }
-  .choices { flex-basis:276px }
+  .choices,#pageScale { flex-basis:276px }
   .row { margin-bottom:17px }
   .checks { margin:23px 0 }
   #saved { max-height:none }
