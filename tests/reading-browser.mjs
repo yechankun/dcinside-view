@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const directory = fileURLToPath(new URL('../extension', import.meta.url));
+const executablePath = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() :
+  process.env.DC_VIEW_BROWSER || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const context = await chromium.launchPersistentContext('', {
+  executablePath, headless: true,
+  args: ['--disable-extensions-except=' + directory, '--load-extension=' + directory],
+});
+context.setDefaultTimeout(6000);
+const broken = [];
+context.on('page', page => page.on('pageerror', e => broken.push(e.message)));
+const base = 'https://gall.dcinside.com/mgallery/board/';
+const link = no => base + 'view/?id=tech&no=' + no;
+const row = (no, title, votes, views, replies, tag = '일반') =>
+  '<tr data-no="' + no + '"><td class="gall_num">' + no + '</td><td class="gall_subject">' + tag +
+  '</td><td class="gall_tit"><a href="' + link(no) + '&page=2">' + title +
+  '</a><a class="reply_numbox" href="' + link(no) + '&t=cv"><span class="reply_num">[' + replies +
+  ']</span></a></td><td class="gall_count">' + views + '</td><td class="gall_recommend">' + votes + '</td></tr>';
+const navigation = '<header class="dcheader"><div class="dchead"><div class="area_links"></div></div></header>' +
+  '<div class="gnb_bar"><nav class="gnb"><ul class="gnb_list">' +
+  ['갤러리', '마이너갤', '미니갤', '인물갤', '갤로그'].map(label => '<li><a href="/">' + label + '</a></li>').join('') +
+  '</ul></nav></div><div class="visit_bookmark"></div>';
+const board = '<main id="container" class="listwrap"><section class="left_content">' +
+  '<div class="page_head"><div class="fl"><h2>테스트</h2></div></div><div class="issue_wrap"><div class="issuebox">갤러리 안내</div></div>' +
+  '<div class="gall_listwrap"><table class="gall_list"><tbody>' +
+  row(91, '공지사항', 100, 2000, 200, '공지') + '<tr id="survey"><td>설문</td></tr>' +
+  row(4, '키보드 질문', 1, 301, 2, '질문') + row(3, '사용기', 11, 107, 0) +
+  row(2, '스포 주의', 5, 95, 13) + row(1, '키보드 가이드', 9, '1,030', 4, '정보') +
+  row(9, '사이트에서 숨긴 글', 300, 6000, 29).replace('<tr ', '<tr hidden ') +
+  '</tbody></table></div></section><section class="right_content"><div class="login_box"></div></section></main>';
+const article = '<div class="view_content_wrap"><div class="gallview_head"><h3 class="title"><span class="title_subject">키보드 가이드</span></h3></div>' +
+  '<div class="write_div"><p>가이드 본문</p></div></div><div class="cmt_write_box"><div class="cmt_txt_cont"><div class="cmt_write">' +
+  '<textarea id="memo_123">작성 중</textarea></div><div class="dccon_guidebox"></div><button class="repley_add">등록</button></div></div>';
+const search = '<ul class="sch_result_list"><li><a class="tit_txt" href="' + link(1) +
+  '" target="_blank">키보드 가이드</a><p class="link_dsc_txt">설치 방법</p></li><li><a class="tit_txt" href="' +
+  link(4) + '">다른 글</a></li></ul>';
+const feed = '<div class="main_content"><div class="rtb10"><button class="c-tab on">실시간 베스트</button>' +
+  '<div class="rtb-page">' + [1, 4].map(n => '<a class="row" href="' + link(n) +
+  '"><span class="tit"><span>제목 ' + n + '</span></span></a>').join('') + '</div></div></div>';
+const darkCss = 'https://nstatic.dcinside.com/dc/w/css/dark.css?v=1';
+const night = '<link rel="stylesheet" href="' + darkCss + '">';
+const pane = page => page.frameLocator('.dcr-pane-body > iframe');
+const ready = async (page, id) => {
+  await page.waitForSelector('[data-dcr-pane-shell]:not([aria-busy])');
+  await pane(page).locator('.comment_wrap[data-post="' + id + '"]').waitFor();
+  assert.equal(await pane(page).locator('.write_div p').textContent(), '본문 ' + id);
+  assert.equal(await pane(page).locator('.comment_wrap').textContent(), '댓글 ' + id);
+  assert.equal(await pane(page).locator('[data-dcr-rail], [data-dcr-index]').count(), 0);
+};
+async function open(url) {
+  const page = await context.newPage();
+  await page.goto(url);
+  return page;
+}
+try {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const panelURL = 'chrome-extension://' + new URL(worker.url()).hostname + '/panel.html';
+  let delay, release;
+  await context.route(/^https?:\/\//, route => {
+    const url = new URL(route.request().url());
+    if (url.href === darkCss) return route.fulfill({ contentType: 'text/css',
+      body: 'body {background:rgb(21,21,21)} .c-tab {color:white!important} .dclogo {filter:invert(1)}' });
+    const id = url.searchParams.get('no');
+    const home = url.hostname === 'www.dcinside.com';
+    const inArticle = url.pathname.includes('view');
+    const contents = home ? feed : url.hostname === 'search.dcinside.com' ? search : inArticle ?
+      article.replace('가이드 본문', '본문 ' + id) + '<div class="comment_wrap" data-post="' + id + '">댓글 ' + id + '</div>' : board;
+    const respond = () => route.fulfill({ contentType: 'text/html; charset=utf-8', body:
+      '<!doctype html><html lang="ko" class="darkmode' + (home ? ' rtb-dark' : '') + '"><meta charset="utf-8"><title>테스트</title>' +
+      '<style>body{background:white}table{width:840px}td{height:24px}.rtb-dark .c-tab{color:white!important}</style>' +
+      (home || inArticle ? night : '') + '<div class="dcwrap" id="top">' + navigation + contents + '</div></html>' });
+    if (delay && id === '4') {
+      delay();
+      return new Promise(resolve => { release = resolve; }).then(respond);
+    }
+    return respond();
+  });
+  const list = await open(base + 'lists/?id=tech');
+  const view = await open(link(1));
+  const results = await open('https://search.dcinside.com/post/q/test');
+  const home = await open('https://www.dcinside.com/');
+  const panel = await open(panelURL);
+  await view.waitForSelector('[data-dc-voice-button]');
+  const initial = await list.evaluate(() => document.body.innerHTML);
+  const rows = () => list.locator('tr[data-no]:visible').evaluateAll(nodes => nodes.map(n => Number(n.dataset.no)));
+  const bg = () => list.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  assert.equal(await bg(), 'rgb(255, 255, 255)');
+  assert.equal(await panel.isChecked('#enabled'), false);
+  const nativeTheme = () => home.evaluate(() => [getComputedStyle(document.body).backgroundColor,
+    document.documentElement.classList.contains('rtb-dark'), document.querySelector('link').getAttribute('media')]);
+  assert.deepEqual(await nativeTheme(), ['rgb(21, 21, 21)', true, null]);
+  await panel.click('#enabled');
+  await list.waitForSelector('[data-dcr-tools]');
+  await view.waitForSelector('[data-dcr-bookmark=article]');
+  await results.waitForSelector('[data-dcr-tools=search]');
+  await home.waitForSelector('[data-dcr-rail]');
+  assert.deepEqual(await nativeTheme(), ['rgb(255, 255, 255)', false, 'not all']);
+  assert.equal(await home.locator('.c-tab').evaluate(n => getComputedStyle(n).color), 'rgb(25, 28, 32)');
+  // Native dark mode can also be toggled after launch. Preserve existing
+  // media attributes and handle replacement links without changing cookies.
+  await list.evaluate(href => {
+    const css = document.createElement('link');
+    css.id = 'css-darkmode';
+    css.rel = 'stylesheet';
+    css.media = 'screen';
+    css.href = href;
+    document.head.append(css);
+    css.replaceWith(css.cloneNode(true));
+  }, darkCss);
+  await list.waitForFunction(() => document.querySelector('#css-darkmode').media === 'not all');
+  assert.equal(await list.locator('[data-dcr-rail]').evaluate(el => getComputedStyle(el).position), 'fixed');
+  assert.equal(await list.locator('[data-dcr-rail] .gnb_list a').count(), 4);
+  assert.equal(await list.locator('.issue_wrap').isVisible(), false);
+  await list.click('.dcr-about');
+  assert.equal(await list.locator('.issue_wrap').isVisible(), true);
+  await list.click('.dcr-about');
+  assert.deepEqual(await rows(), [4, 3, 2, 1]);
+  assert.equal(await list.locator('[data-dcr-picks] > a').count(), 3);
+  assert.doesNotMatch(await list.innerText('[data-dcr-picks]'), /사이트에서 숨긴 글/);
+  assert.equal(await list.locator('.dcr-topics a').count(), 4);
+  await list.click('.dcr-pin');
+  assert.deepEqual(await rows(), [91, 4, 3, 2, 1]);
+  await list.click('.dcr-pin');
+  await list.click('[data-scope=info]');
+  assert.deepEqual(await rows(), [3, 1]);
+  await list.click('[data-scope=interest]');
+  assert.match(await list.innerText('.dcr-status'), /키워드/);
+  await panel.fill('#interest', '키 보 드, ABC');
+  await list.waitForSelector('tr[data-dcr-interest]');
+  assert.deepEqual(await rows(), [4, 1]);
+  await list.click('[data-scope=all]');
+  await panel.fill('#exclude', '스포');
+  await list.waitForSelector('.dcr-excluded');
+  assert.deepEqual(await rows(), [4, 3, 1]);
+  await list.click('.dcr-excluded');
+  assert.deepEqual(await rows(), [4, 3, 2, 1]);
+  await list.selectOption('[data-dcr-tools] select', 'votes');
+  assert.deepEqual(await rows(), [3, 1, 2, 4]);
+  await list.selectOption('[data-dcr-tools] select', 'views');
+  assert.deepEqual(await rows(), [1, 4, 3, 2]);
+  await list.selectOption('[data-dcr-tools] select', 'replies');
+  assert.deepEqual(await rows(), [2, 1, 4, 3]);
+  assert.equal(await list.locator('tr:nth-child(2)').getAttribute('id'), 'survey');
+  await list.fill('.dcr-search input', '가이드');
+  assert.deepEqual(await rows(), [1]);
+  assert.equal(new URL(await list.getAttribute('.dcr-status a', 'href')).searchParams.get('s_keyword'), '가이드');
+  await results.fill('.dcr-search input', '설치');
+  assert.equal(await results.locator('.sch_result_list > li:visible').count(), 1);
+  await list.click('tr[data-no="1"] [data-dcr-bookmark]');
+  await view.waitForSelector('[data-dcr-bookmark][aria-pressed=true]');
+  await results.waitForSelector('[data-dcr-bookmark][aria-pressed=true]');
+  await panel.click('#savedTab');
+  await panel.waitForSelector('#saved a');
+  assert.equal(await panel.getAttribute('#saved a', 'href'), link(1));
+  await panel.fill('#find', '없는글');
+  assert.equal(await panel.isVisible('#empty'), true);
+  await panel.fill('#find', 'tech');
+  await panel.click('#saved button');
+  await view.waitForSelector('[data-dcr-bookmark][aria-pressed=false]');
+  await view.click('[data-dcr-bookmark]');
+  await panel.waitForSelector('#saved a');
+  await panel.click('#settingsTab');
+  await panel.click('input[value=dark]');
+  await list.waitForSelector('html[data-dcr-theme=dark]');
+  await view.waitForSelector('html[data-dcr-theme=dark]');
+  assert.equal(await bg(), 'rgb(25, 26, 29)');
+  await panel.click('input[value=auto]');
+  await list.emulateMedia({ colorScheme: 'light' });
+  await list.waitForSelector('html[data-dcr-theme=light]');
+  await list.emulateMedia({ colorScheme: 'dark' });
+  await list.waitForSelector('html[data-dcr-theme=dark]');
+  await panel.click('input[value=large]');
+  await panel.check('input[name=compact]');
+  await list.waitForSelector('html[data-dcr-size=large][data-dcr-compact]');
+  assert.equal(await view.locator('.write_div p').evaluate(p => getComputedStyle(p).fontSize), '18px');
+  await panel.click('#enabled');
+  await list.waitForSelector('[data-dcr-tools]', { state: 'detached' });
+  await home.waitForSelector('[data-dcr-rail]', { state: 'detached' });
+  assert.deepEqual(await nativeTheme(), ['rgb(21, 21, 21)', true, null]);
+  assert.equal(await list.getAttribute('#css-darkmode', 'media'), 'screen');
+  await list.evaluate(() => document.querySelector('#css-darkmode').remove());
+  assert.equal(await bg(), 'rgb(255, 255, 255)');
+  assert.equal(await list.evaluate(() => document.body.innerHTML), initial, 'restore the original table and surrounding DOM');
+  assert.equal(await view.locator('[data-dc-voice-button]').count(), 1);
+  assert.equal(await view.inputValue('textarea'), '작성 중');
+  await panel.reload();
+  await panel.waitForFunction(() => document.getElementById('count').textContent === '1');
+  assert.equal(await panel.inputValue('#interest'), '키 보 드, ABC');
+  await panel.click('#enabled');
+  await list.waitForSelector('tr[data-no="1"] [aria-pressed=true]');
+  await list.evaluate(html => document.querySelector('tbody').insertAdjacentHTML('afterbegin', html), row(6, '최신 정보', 14, 5, 3));
+  await list.waitForSelector('tr[data-no="6"] [data-dcr-bookmark]');
+  assert.equal(await list.locator('tr[data-no="1"] [data-dcr-bookmark]').count(), 1);
+  await list.evaluate(html => { document.querySelector('tbody').outerHTML = '<tbody>' + html + '</tbody>'; }, row(7, '새 공지', 100, 33, 2, '공지'));
+  await list.waitForSelector('tr[data-no="7"] [data-dcr-bookmark]');
+  assert.equal(await list.locator('[data-dcr-tools]').count(), 1);
+  assert.deepEqual(await rows(), [7], 'notice-only pages must remain visible');
+
+  // The original document, table, navigation and index must survive all
+  // selections, including Back, Forward and a deliberately delayed response.
+  await list.reload();
+  await list.click('[data-scope=interest]');
+  await list.selectOption('[data-dcr-tools] select', 'views');
+  assert.deepEqual(await rows(), [1, 4]);
+  const navigations = [];
+  list.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === list.mainFrame()) navigations.push(request.url());
+  });
+  await list.evaluate(() => {
+    window.oldTable = document.querySelector('tbody');
+    window.oldRail = document.querySelector('[data-dcr-rail]');
+  });
+  await list.click('tr[data-no="1"] .gall_tit a:first-child');
+  await list.waitForSelector('[data-dcr-index] [aria-current=page]');
+  await ready(list, 1);
+  await list.evaluate(() => { window.oldEntries = document.querySelector('.dcr-entries'); });
+  assert.equal(list.url(), link(1));
+  assert.deepEqual(await list.locator('.dcr-entries a').evaluateAll(items => items.map(a => a.href)), [link(1), link(4)]);
+  assert.equal(await list.getAttribute('.dcr-entries [aria-current]', 'href'), link(1));
+  await pane(list).locator('textarea').fill('쓰던 댓글');
+  await list.click('.dcr-focus');
+  assert.equal(await list.isVisible('[data-dcr-index]'), false);
+  await list.click('.dcr-focus');
+  assert.equal(await pane(list).locator('textarea').inputValue(), '쓰던 댓글');
+  assert.equal(await pane(list).locator('[data-dc-voice-button]').count(), 1);
+  await panel.click('input[value=dark]');
+  await pane(list).locator('html[data-dcr-theme=dark]').waitFor();
+  await panel.click('input[value=light]');
+  await pane(list).locator('html[data-dcr-theme=light]').waitFor();
+  assert.equal(await pane(list).locator('link').getAttribute('media'), 'not all');
+  assert.equal(await pane(list).locator('textarea').inputValue(), '쓰던 댓글');
+  await pane(list).locator('[data-dcr-bookmark=article]').click();
+  await list.waitForSelector('tr[data-no="1"] [aria-pressed=false]', { state: 'attached' });
+  await pane(list).locator('[data-dcr-bookmark=article][aria-pressed=false]').click();
+  await list.waitForSelector('tr[data-no="1"] [aria-pressed=true]', { state: 'attached' });
+  await list.locator('.dcr-entries a').nth(1).click();
+  await ready(list, 4);
+  assert.equal(list.url(), link(4));
+  assert.equal(await pane(list).locator('textarea').inputValue(), '작성 중');
+  await list.waitForSelector('.dcr-entries a:nth-child(2)[aria-current]');
+  assert.equal(await list.getAttribute('.dcr-entries [aria-current]', 'href'), link(4));
+  await list.goBack({waitUntil: 'commit'});
+  await ready(list, 1);
+  await list.goForward({waitUntil: 'commit'});
+  await ready(list, 4);
+  assert.equal(await list.evaluate(() => window.oldTable === document.querySelector('tbody') &&
+    window.oldRail === document.querySelector('[data-dcr-rail]') && window.oldEntries === document.querySelector('.dcr-entries')), true);
+  await list.locator('.dcr-entries a').first().click();
+  await ready(list, 1);
+  const delayed = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Missing delayed article request')), 6000);
+    delay = () => { clearTimeout(timeout); resolve(); };
+  });
+  await list.locator('.dcr-entries a').nth(1).click();
+  await delayed;
+  await list.locator('.dcr-entries a').first().click();
+  await ready(list, 1);
+  delay = null;
+  release();
+  await list.waitForTimeout(120);
+  assert.equal(await list.locator('.dcr-pane-body iframe').count(), 1);
+  assert.equal(await pane(list).locator('.comment_wrap').textContent(), '댓글 1');
+  await list.click('.dcr-back');
+  await list.waitForSelector('[data-scope=interest][aria-pressed=true]');
+  assert.deepEqual(await rows(), [1, 4]);
+  assert.equal(await list.inputValue('[data-dcr-tools] select'), 'views');
+  assert.equal(list.url(), base + 'lists/?id=tech');
+  await list.click('tr[data-no="1"] .reply_numbox');
+  await ready(list, 1);
+  assert.equal(await list.getAttribute('.dcr-pane-body iframe', 'src'), link(1) + '&t=cv');
+  await list.goBack({ waitUntil: 'commit' });
+  await list.waitForSelector('[data-dcr-pane-shell]', { state: 'detached' });
+  assert.deepEqual(navigations, []);
+  for (const page of [results, home]) {
+    const start = page.url();
+    await page.locator(page === home ? '.rtb-page a.row' : '.sch_result_list a.tit_txt').first().click();
+    await ready(page, 1);
+    assert.equal(page.url(), start);
+    await page.setViewportSize({width: 860, height: 820});
+    await page.click('.dcr-pane-back');
+    await page.waitForSelector('[data-dcr-pane-shell]', {state:'detached'});
+  }
+  await list.setViewportSize({width: 1100, height: 800});
+  assert.equal(await list.isVisible('[data-dcr-rail]'), false);
+  await list.click('.dcr-menu');
+  assert.equal(await list.isVisible('[data-dcr-rail]'), true);
+  await list.keyboard.press('Escape');
+  assert.equal(await list.isVisible('[data-dcr-rail]'), false);
+  await list.click('.dcr-menu');
+  const openLibrary = context.waitForEvent('page');
+  await list.click('.dcr-open-saved');
+  const library = await openLibrary;
+  await library.waitForSelector('#saved a');
+  assert.equal(await library.getAttribute('#saved a', 'href'), link(1));
+  await library.click('#saved button');
+  await library.waitForSelector('#saved a', { state: 'detached' });
+  await panel.waitForFunction(() => document.getElementById('count').textContent === '0');
+  await library.close();
+  await list.bringToFront();
+  assert.equal(await list.isVisible('[data-dcr-rail]'), false);
+  // Disabling the reader while a post is open restores both the list URL
+  // and the exact original DOM instead of leaving a stale post on screen.
+  await list.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(list, 1);
+  await panel.click('#enabled');
+  await list.waitForSelector('[data-dcr-rail]', { state: 'detached' });
+  assert.equal(list.url(), base + 'lists/?id=tech');
+  assert.deepEqual(navigations, []);
+  assert.equal(await list.evaluate(() => document.body.innerHTML), initial);
+  assert.equal(await worker.evaluate(async () =>
+    Object.keys(await chrome.storage.session.get(null)).some(key => key.startsWith('readingTab:'))), false);
+  assert.deepEqual(broken, []);
+  console.log('Reading checks passed: native night mode, no document reload, index identity, comments, history, rapid selection, bookmarks, filters, rollback and voice.');
+} finally { await context.close(); }

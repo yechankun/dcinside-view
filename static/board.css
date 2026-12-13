@@ -1,0 +1,146 @@
+/* Native post actions. Keep the site's buttons, vote states and count nodes. */
+html[data-dcr-theme] #top.dcwrap {
+  .gallview_contents .btn_recommend_box {
+    width:100% !important; min-width:0 !important; box-sizing:border-box;
+    display:flex !important; align-items:center; justify-content:space-between; flex-wrap:wrap;
+    gap:6px 16px; margin:26px 0 22px !important; padding:12px 0 !important;
+    border:0 !important; border-block:1px solid var(--line) !important;
+    background:var(--paper) !important; color:var(--text); box-shadow:none !important;
+  }
+  .btn_recommend_box {
+    &::before, &::after, .inner_box::after, .inner::after, .recom_bottom_box::after,
+    .recom_bottom_box > button::before, .dc-ai-poll-tip { display:none !important }
+    .inner_box, .inner_box > .inner, .recom_bottom_box {
+      display:flex; align-items:center; float:none; width:auto !important; min-width:0;
+      height:auto !important; margin:0 !important; padding:0 !important;
+      border:none !important; background:none !important;
+    }
+    .inner_box { gap:22px; flex-wrap:wrap }
+    .inner_box > .inner { gap:7px }
+    .inner_box :is(.up_num_box,.down_num_box) {
+      display:flex; align-items:baseline; gap:7px; float:none !important; order:1;
+      padding:0 !important; margin:0; width:auto !important; height:auto !important;
+    }
+    .inner_box :is(.up_num,.down_num) {
+      width:auto !important; margin:0 !important; padding:0 !important; color:var(--ink) !important;
+      font:600 15px/1.4 var(--font); font-variant-numeric:tabular-nums;
+    }
+    .inner_box .sup_num { display:inline-flex; align-items:center; gap:2px; margin:0; padding:0; white-space:nowrap }
+    .inner_box .sup_num, .inner_box .smallnum { color:var(--mute) !important; font:400 12px/1.4 var(--font) }
+    .inner_box .writer_nikcon img { vertical-align:middle; margin:0 !important }
+    .inner_box button, .recom_bottom_box > button {
+      display:inline-flex; align-items:center; justify-content:center; gap:6px; float:none !important;
+      width:auto !important; height:36px !important; padding:0 9px !important; margin:0 !important;
+      box-sizing:border-box; white-space:nowrap; border:none !important; background:none !important;
+      color:var(--mute) !important; font:500 13px/1 var(--font) !important; border-radius:4px;
+    }
+    .inner_box button { color:var(--text) !important; font-weight:600 !important; padding:0 !important }
+    .inner_box .btn_recom_up { color:var(--accent) !important }
+    .inner_box .btn_recom_up::after { content:"추천" }
+    .inner_box .btn_recom_down::after { content:"비추천" }
+    .inner_box :is(.icon_recom_up,.icon_recom_down) {
+      display:inline-block; background:currentColor !important; width:17px !important; height:17px !important;
+      margin:0 !important; clip-path:polygon(50% 0,65% 33%,100% 38%,74% 64%,81% 100%,50% 82%,19% 100%,26% 64%,0 38%,35% 33%);
+    }
+    .inner_box .icon_recom_down {
+      color:var(--mute); clip-path:polygon(40% 6%,60% 6%,60% 59%,84% 36%,97% 50%,50% 97%,3% 50%,16% 36%,40% 59%);
+    }
+    .inner_box button:is(.on,:hover,[aria-pressed=true]) { color:var(--accent) !important }
+    .inner_box button:hover::after { text-decoration:underline; text-underline-offset:4px }
+    .recom_bottom_box { gap:2px; flex-wrap:wrap }
+    .recom_bottom_box > button :is(.sp_img,.ico) { margin:0 !important; transform:scale(.84) }
+    .recom_bottom_box > button:is(.on,:hover,:focus-visible) { background:var(--hover) !important; color:var(--accent) !important }
+    .recom_bottom_box > button.btn_report:hover { color:var(--dcr-warn) !important }
+    button:disabled { opacity:.6; cursor:default }
+  }
+}
+
+/* Gallery directories use separate templates for their rankings, the
+   category grid and each grid cell's own page controls. */
+html[data-dcr-theme] {
+  --dcr-warn:#bb362d;
+  &[data-dcr-theme=dark] { --dcr-warn:#ff9b8d }
+  #top.dcwrap {
+    .tip_nomem_nick { z-index:5; background:var(--selected) !important; border-radius:5px }
+    .tip_nomem_nick .inner {
+      background:var(--selected) !important; border:1px solid var(--edge); border-radius:5px; color:var(--text) !important;
+    }
+    .tip_nomem_nick .txt { color:var(--text) !important }
+    .tip_nomem_nick::after, .tip_nomem_nick .inner::after { display:none }
+    .cmt_txtbox a.mention { color:var(--accent) !important }
+    .cmt_write .cmt_textarea_label, .login_wrap .lab_login, .link_dsc_txt .date_time, .catehead h3 em {
+      color:var(--mute) !important;
+    }
+    .gallview_contents > div:has(> ins.adsbygoogle[data-ad-status=unfilled]) { display:none }
+    .dcfoot, .dcfoot :is(.info_policy,.copyright), .ad_bottom_list,
+    .bottom_search .inner_search, .small_searchbox, .only_daum_area .fix_element {
+      background-color:var(--paper) !important; border-color:var(--edge) !important; color:var(--mute) !important;
+    }
+    .bottom_search, .bottom_search :is(.select_box,.inner_search,input,.option_box),
+    .small_searchbox input, .only_daum_area .fix_element a {
+      color:var(--text) !important; border-color:var(--edge) !important; background-color:var(--paper) !important;
+    }
+    .small_searchbox .bnt_smallsearch { background:var(--accent) !important; color:var(--paper) !important }
+    .small_searchbox input::placeholder, .bottom_search input::placeholder { color:var(--mute) }
+    .main_content :is(.th-img,.thumb), .cont_list .img_box .cover { background-color:var(--surface) !important }
+    .rtb10 .c-div { background-color:var(--line) !important }
+    :is(.rtb-nums,.m-foot) .ns button, .comment_count .radiobox label, .dory_rolling .num,
+    :is(.pageing,.pageing_box,.under_paging,.btn_paging) :is(.page_num,.total_num,.now_num),
+    :is(.pageing,.pageing_box,.under_paging,.btn_paging) .page_num :is(span,strong) { color:var(--mute) !important }
+    :is(.rtb-nums,.m-foot) .ns button:is(.on,:hover), .comment_count .radiobox:has(input:checked) label,
+    .page_num strong.now_num { color:var(--accent) !important }
+    .cont_head .head_tit a { color:var(--ink) !important }
+    .rank_num, .rank_list .rank_num, .rank_list_box .rank_num {
+      background:var(--selected) !important; border-color:transparent !important; color:var(--accent) !important;
+      border-radius:3px; font-variant-numeric:tabular-nums;
+    }
+    .rank_num em, .rank_list .rank_num em { color:var(--accent) !important; font-weight:600 }
+    .rank_list .rank_txt { color:var(--text) !important }
+    .rank_list :is(.rank_state,.rank_job), .newmgall_list .date { color:var(--mute) !important }
+    .rank_list a:hover .rank_txt, .newmgall_list a:hover { color:var(--accent) !important }
+    .mgall_info { color:var(--text) !important; background:var(--paper) !important }
+    .mgall_info .txt { color:var(--text) !important; font-size:14px }
+    .mgall_info .txt span { color:var(--accent) !important }
+    .mgall_info a.mgall_make_go {
+      background:var(--selected) !important; border-color:transparent !important;
+      color:var(--accent) !important; text-shadow:none; border-radius:5px;
+    }
+    .mgall_info a.mgall_make_go:hover { background:var(--accent) !important; color:var(--paper) !important }
+    :is(.mgall_list_wrap,.hot_mgall_box,.hot_mgall,.hot_gall,.new_magll_box,.new_mgall,.up_mgall_box,.allandrank,
+        .mini_list_wrap,.hot_mini_box,.hot_minigall,
+        .ranklist_over,.one_ranklist,.rank_list_box,.hot_gall_box,.mini_infoimg,.mini_infoimg img,.person_infoimg img,
+        .category_listwrap,.cate_wrap,.cate_box,.section_cate,.section_cate .cate) {
+      background-color:var(--paper) !important; color:var(--text) !important; border-color:var(--edge) !important;
+    }
+    :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.hot_mgall_box,.hot_gall_box,.allandrank) :is(ul,li,dl,dd,dt,div,header),
+    :is(.cate_box,.cate_wrap,.section_cate,.cate_tit,.cate,.mgall_list_wrap,.hot_mgall_box)::before,
+    :is(.cate_box,.cate_wrap,.section_cate,.cate_tit,.cate,.mgall_list_wrap,.hot_mgall_box)::after { border-color:var(--line) !important }
+    :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.hot_mgall_box,.hot_gall_box,.allandrank) :is(h3,h4,a,li,dd,dt,p,span:not(.sp_img,.rank_num,.rank_txt,.rank_job,.rank_state,.date,.list_num,.font_red,.now_num,.total_num)),
+    .mini_infotxt :is(.txt,.tit), .newmgall_list a, .up_mgall_list a, .btn_upmgall_more { color:var(--text) !important }
+    :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.allandrank) a:hover,
+    :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.allandrank) a:hover :is(span:not(.sp_img),strong) { color:var(--accent) !important }
+    :is(.mgall_list_wrap,.mini_list_wrap,.hot_gall_box) .box_head, .cate_box .cate_tit, .section_cate .btn_box.under_paging {
+      background:var(--surface) !important; color:var(--ink) !important; border-color:var(--line) !important;
+    }
+    .section_cate .list_num { color:var(--mute) !important }
+    .btn_box.under_paging .page_num, .btn_box.under_paging .page_num span { color:var(--mute) !important }
+    .btn_box.under_paging .page_num .now_num { color:var(--ink) !important }
+    .box_head .btn_white_round, .allandrank :is(.btn_blue_round,.btn_lightpurple_round) {
+      border-radius:4px; color:var(--text) !important; background:var(--paper) !important;
+      border:1px solid var(--edge) !important; text-shadow:none; box-shadow:none;
+    }
+    .allandrank :is(.btn_blue_round,.btn_lightpurple_round), .category_listwrap .mini_new span.tit, .cate_wrap .mini_new span.tit {
+      background:var(--selected) !important; color:var(--accent) !important; border-color:transparent !important;
+    }
+    .bottom_paging_box .sp_pagingicon { color:var(--text) !important }
+    .up_mgall_box .tit .font_red { color:var(--dcr-warn) !important }
+    .box_head .btn_white_round:hover { color:var(--accent) !important; border-color:var(--accent) !important }
+  }
+  &[data-dcr-theme=dark] #top.dcwrap {
+    .btn_recommend_box .recom_bottom_box button :is(.sp_img,.ico) { filter:grayscale(1) brightness(1.5) }
+    .login_box .icon_noti, .poply_close .icon_lyclose { filter:brightness(3.5) }
+    :is(.under_paging,.btn_paging,.pageing_box,.box_head,.cate_tit,.btn_cate_more,.page_head) :is(.icon_whiteprev,.icon_whitenext,.icon_listmore,.icon_blueprev,.icon_bluenext,.icon_prev,.icon_next),
+    .btn_box.under_paging button .sp_img, .bottom_paging_box .sp_pagingicon { filter:invert(.86) hue-rotate(180deg) }
+  }
+  &[data-dcr-theme=light] #top.dcwrap .tip_nomem_nick .btn_tipclose12 { filter:brightness(.45) }
+}

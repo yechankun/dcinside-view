@@ -1,0 +1,28 @@
+{
+  "name": "dcinside-view",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "디시인사이드 PC에서 목록과 본문을 나란히 읽고, 키워드로 글을 찾고, 원하는 테마와 보이스리플을 사용하세요.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yechankun/dcinside-view.git"
+  },
+  "homepage": "https://github.com/yechankun/dcinside-view#readme",
+  "bugs": "https://github.com/yechankun/dcinside-view/issues",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/reading-browser.mjs && node tests/theme-browser.mjs",
+    "package": "node tools/package.mjs"
+  },
+  "dependencies": {
+    "@green-1052/dcinside.js": "2.0.2",
+    "mp4-muxer": "5.2.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2"
+  }
+}

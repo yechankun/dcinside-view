@@ -1,0 +1,447 @@
+import { gallerySearch, highlights, keywords, matches, ordered, postURL, rulesFor } from './reading.js';
+
+import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
+import { isReaderFrame } from './shared.js';
+import { createReader, feedSource, frameControls, ordinaryClick, reportArticle } from './reader.js';
+import { suspendNightMode } from './theme.js';
+
+let unmount;
+let reader;
+let restoreNight;
+const pageURL = location.href;
+const embedded = isReaderFrame();
+const composing = location.hostname === 'gall.dcinside.com' &&
+  /^\/(?:(?:mgallery|mini|person)\/)?board\/(?:write|modify|edit)\/?$/.test(location.pathname);
+let reported;
+let previousList;
+const listSelector = 'table.gall_list > tbody, .sch_result_list';
+const articleSelector = '.view_content_wrap .gallview_head .title_subject';
+const controllers = new Map();
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+let settings;
+let saved = new Set();
+let article;
+let toast;
+let toastTimer;
+let revision = 0;
+let scheduled = 0;
+function notify(message) {
+  toast?.remove();
+  toast = element('div', message);
+  toast.dataset.dcrToast = '';
+  toast.setAttribute('role', 'status');
+  document.body.append(toast);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.remove(), 2300);
+}
+
+function markSaved(button, url) {
+  const on = saved.has(url);
+  button.setAttribute('aria-pressed', String(on));
+  button.title = on ? '저장 해제' : '이 글 저장';
+  button.setAttribute('aria-label', button.title);
+}
+
+function bookmark(post, parent, kind) {
+  const button = element('button');
+  button.type = 'button';
+  button.dataset.dcrBookmark = kind;
+  button.innerHTML = icon('saved');
+  markSaved(button, post.url);
+  button.addEventListener('click', async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.isTrusted || button.disabled) return;
+    const save = !saved.has(post.url);
+    button.disabled = true;
+    try {
+      const result = await chrome.runtime.sendMessage({ type: 'SAVE_POST', url: post.url, title: post.title, save });
+      if (!result.ok) throw new Error(result.error);
+      if (settings.enabled) notify(save ? '저장한 글에 추가했습니다.' : '저장을 해제했습니다.');
+    } catch (error) { notify(error.message || '저장하지 못했습니다. 페이지를 새로고침해 주세요.'); }
+    finally { button.disabled = false; }
+  });
+  parent.append(button);
+  return button;
+}
+
+function readPost(row, search) {
+  const cell = search ? row : row.querySelector('.gall_tit');
+  const link = cell?.querySelector(search ? 'a.tit_txt[href]' : 'a[href*="/board/view"]:not(.reply_numbox)');
+  const url = link && postURL(link.href);
+  if (!url || !link.textContent.trim()) return null;
+  const text = selector => row.querySelector(selector)?.textContent.trim() || '';
+  const count = selector => Number(text(selector).replace(/\D/g, '')) || 0;
+  const subject = search ? '' : text('.gall_subject');
+  return {
+    row, cell, url, subject, title: link.textContent.trim(),
+    snippet: search ? text('.link_dsc_txt:not(.dsc_sub)') : '',
+    notice: !search && (row.dataset.type === 'icon_notice' || !!cell.querySelector('.icon_notice') || subject === '공지' || text('.gall_num') === '공지'),
+    votes: count('.gall_recommend'), views: count('.gall_count'), replies: count('.reply_num'),
+  };
+}
+
+// Move only post rows. Pinned rows, polls and native controls stay in their
+// slots, and the site's actual nodes retain their listeners and form state.
+function placeRows(container, posts) {
+  const wanted = posts.map(post => post.row).filter(row => row.parentElement === container);
+  const rows = new Set(wanted);
+  const current = [...container.children].filter(row => rows.has(row));
+  const slots = current.map((row, index) => {
+    if (row === wanted[index]) return null;
+    const slot = document.createComment('dc-reading');
+    row.replaceWith(slot);
+    return slot;
+  });
+  slots.forEach((slot, index) => slot?.replaceWith(wanted[index]));
+}
+
+class Explorer {
+  constructor(container) {
+    this.container = container;
+    this.search = container.matches('.sch_result_list');
+    this.anchor = this.search ? container : container.closest('.gall_listwrap') || container.closest('table');
+    this.options = this.anchor.previousElementSibling?.matches('.list_array_option') ? this.anchor.previousElementSibling : null;
+    this.scope = 'all';
+    this.fold = settings.fold;
+    this.showExcluded = false;
+    this.posts = [];
+    const bar = this.bar = element('div');
+    bar.dataset.dcrTools = this.search ? 'search' : 'board';
+    // Only static templates and bundled icons go through innerHTML.
+    bar.innerHTML =
+      '<div class="dcr-line"><div class="dcr-tabs" role="group" aria-label="이 페이지에서 글 찾기">' +
+      '<button type="button" data-scope="all">전체 <b></b></button>' +
+      '<button type="button" data-scope="info" title="이 페이지의 제목과 말머리에서 정보·후기 찾기">정보·후기<b></b></button>' +
+      '<button type="button" data-scope="interest" title="제목에 관심 키워드가 있는 글">관심글<b></b></button></div>' +
+      '<label class="dcr-search">' + icon('search') + '<input type="search" maxlength="100" autocomplete="off" aria-label="현재 페이지에서 찾기" placeholder="목록에서 찾기"></label>' +
+      '<button type="button" class="dcr-reset" title="필터 초기화" aria-label="필터 초기화">' + icon('close') + '</button></div>' +
+      '<div class="dcr-order"><button type="button" class="dcr-pin"><span></span>' + icon('down') + '</button>' +
+      '<select aria-label="현재 페이지 정렬"><option value="default">기본순</option><option value="votes">추천순</option><option value="replies">댓글순</option><option value="views">조회순</option></select></div>' +
+      '<div class="dcr-status"><span role="status"></span><button type="button" class="dcr-excluded"></button><a>갤러리 전체 검색 ↗</a></div>';
+    const find = selector => bar.querySelector(selector);
+    this.query = find('input');
+    this.sort = find('select');
+    this.sort.hidden = this.search;
+    this.pin = find('.dcr-pin');
+    this.status = find('.dcr-status');
+    this.excluded = find('.dcr-excluded');
+    this.tabs = bar.querySelectorAll('[data-scope]');
+    for (const tab of this.tabs) tab.onclick = () => { this.scope = this.scope === tab.dataset.scope ? 'all' : tab.dataset.scope; this.render(); };
+    this.sort.onchange = () => this.render();
+    this.pin.onclick = () => { this.fold = !this.fold; this.render(); };
+    this.excluded.onclick = () => { this.showExcluded = !this.showExcluded; this.render(); };
+    this.query.oninput = () => this.render();
+    this.query.onkeydown = event => {
+      if (event.key === 'Enter') event.preventDefault();
+    };
+    find('.dcr-reset').onclick = () => {
+      this.scope = 'all';
+      this.query.value = '';
+      this.sort.value = 'default';
+      this.showExcluded = false;
+      this.fold = settings.fold;
+      this.render();
+    };
+    if (this.options) find('[data-scope=all]').hidden = true;
+    const activeList = listURL(pageURL);
+    const returning = previousList && previousList.list === activeList &&
+      (previousList.to === activeList || performance.getEntriesByType('navigation')[0]?.type === 'back_forward');
+    if (!this.search && !postURL(pageURL) && returning && previousList.state && !controllers.size) {
+      const { scope, query, sort, fold, showExcluded, y } = previousList.state;
+      Object.assign(this, { scope, fold, showExcluded });
+      this.query.value = query;
+      this.sort.value = sort;
+      requestAnimationFrame(() => { if (settings.enabled) window.scrollTo(0, y); });
+    }
+    this.scan();
+  }
+
+  source(url) {
+    const posts = this.visible.slice(0, 100);
+    if (!posts.some(post => post.url === url)) {
+      const extra = this.posts.find(post => post.url === url);
+      if (extra) posts.unshift(extra);
+    }
+    const state = { scope: this.scope, query: this.query.value, sort: this.sort.value, fold: this.fold,
+      showExcluded: this.showExcluded, y: postURL(pageURL) ? 0 : scrollY };
+    return { list: listURL(pageURL), posts: posts.slice(0, 100).map(compactPost), state,
+      label: this.search ? '검색 결과' : undefined };
+  }
+
+  scan() {
+    this.clearPosts();
+    for (const row of this.container.children) {
+      if (!row.matches(this.search ? 'li' : 'tr') || row.hidden || getComputedStyle(row).display === 'none') continue;
+      const post = readPost(row, this.search);
+      if (post) this.posts.push(post);
+    }
+    for (const post of this.posts) {
+      post.button = bookmark(post, post.cell, this.search ? 'search' : 'row');
+    }
+    if (!this.bar.isConnected && this.posts.length) {
+      if (this.options) this.options.append(this.bar);
+      else this.anchor.before(this.bar);
+    }
+    this.byRow = new Map(this.posts.map(post => [post.row, post]));
+    this.bar.hidden = !this.posts.length;
+    this.update();
+  }
+
+  update() {
+    const classify = rulesFor(settings);
+    for (const post of this.posts) {
+      Object.assign(post, classify(post));
+      markSaved(post.button, post.url);
+      post.row.toggleAttribute('data-dcr-interest', post.interest);
+      post.row.toggleAttribute('data-dcr-info', !!post.info);
+      post.row.toggleAttribute('data-dcr-notice', post.notice);
+      post.row.toggleAttribute('data-dcr-voted', post.votes > 0);
+    }
+    this.render();
+    this.picks();
+  }
+
+  render() {
+    const query = this.query.value.trim();
+    const notices = this.posts.filter(post => post.notice);
+    const canFold = notices.length > 0 && notices.length < this.posts.length;
+    const collapsed = canFold && this.fold && !query;
+    const excluded = this.posts.filter(post => post.excluded && !post.notice).length;
+    const available = this.posts.filter(post => post.notice ? !collapsed : !post.excluded || this.showExcluded);
+    const visible = new Set(available.filter(post => matches(post, this.scope, query)));
+    for (const post of this.posts) post.row.toggleAttribute('data-dcr-hidden', !visible.has(post));
+    placeRows(this.container, ordered(this.posts.filter(post => !post.notice), this.sort.value));
+    this.visible = [...this.container.children].map(row => this.byRow.get(row)).filter(post => visible.has(post));
+    this.bar.querySelector('.dcr-reset').hidden = this.scope === 'all' && !query && this.sort.value === 'default' && !this.showExcluded;
+    for (const tab of this.tabs) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.scope === this.scope));
+      const count = available.filter(post => matches(post, tab.dataset.scope, query)).length;
+      tab.querySelector('b').textContent = count || '';
+    }
+    this.pin.hidden = !canFold || query !== '';
+    this.pin.title = collapsed ? '공지 펼치기' : '공지 접기';
+    this.pin.setAttribute('aria-expanded', String(!collapsed));
+    this.pin.querySelector('span').textContent = collapsed ? '공지 ' + notices.length + '개' : '공지 접기';
+    this.excluded.hidden = !excluded;
+    this.excluded.textContent = this.showExcluded ? '다시 숨기기' : '숨긴 글 ' + excluded + '개 보기';
+    const link = this.status.querySelector('a');
+    const full = gallerySearch(pageURL, query);
+    link.hidden = !full;
+    if (full) link.href = full;
+    else link.removeAttribute('href');
+    let note = '';
+    if (this.scope === 'interest' && !keywords(settings.interest).length) note = '확장 아이콘 → 화면 설정에서 관심 키워드를 입력하세요.';
+    else if (!visible.size) note = '이 페이지에 조건에 맞는 글이 없습니다.';
+    else if (query) note = visible.size + '개 일치';
+    this.status.querySelector('span').textContent = note;
+    this.status.hidden = !note && !excluded && !full;
+  }
+
+  picks() {
+    if (this.search) return;
+    const sidebar = this.container.closest('.listwrap')?.querySelector('.right_content');
+    const posts = highlights(this.posts);
+    this.aside?.remove();
+    if (!sidebar || sidebar.querySelector('[data-dcr-picks]')) return;
+    const aside = this.aside = element('aside');
+    aside.dataset.dcrPicks = '';
+    if (posts.length) aside.innerHTML = '<h3>주요 글<small>현재 목록</small></h3>';
+    for (const post of posts) {
+      const link = element('a');
+      link.href = post.url;
+      const reason = post.info || (post.interest ? '관심글' : post.subject);
+      const meta = element('span', [reason, post.votes ? '추천 ' + post.votes : '', post.replies ? '댓글 ' + post.replies : ''].filter(Boolean).join('   ·   '));
+      link.append(element('strong', post.title), meta);
+      aside.append(link);
+    }
+    const shortcuts = element('div', '', 'dcr-topics');
+    shortcuts.append(element('h4', '갤러리 전체 검색'));
+    for (const word of ['가이드', '정리', '후기', '비교']) {
+      const link = element('a', word);
+      const url = gallerySearch(pageURL, word);
+      if (!url) continue;
+      link.href = url;
+      link.title = '제목과 내용에서 ‘' + word + '’ 검색';
+      shortcuts.append(link);
+    }
+    if (shortcuts.childElementCount > 1) aside.append(shortcuts);
+    if (!aside.childElementCount) return;
+    const login = sidebar.querySelector('.login_box');
+    if (login) login.after(aside);
+    else sidebar.prepend(aside);
+  }
+
+  clearPosts() {
+    placeRows(this.container, this.posts.filter(post => !post.notice));
+    for (const post of this.posts) {
+      post.button.remove();
+      for (const key of ['hidden', 'interest', 'info', 'notice', 'voted']) post.row.removeAttribute('data-dcr-' + key);
+    }
+    this.posts = [];
+  }
+
+  destroy() {
+    this.clearPosts();
+    this.bar.remove();
+    this.aside?.remove();
+  }
+}
+
+function scanPage() {
+  scheduled = 0;
+  if (!settings?.enabled) return;
+  for (const [container, controller] of controllers) {
+    if (!container.isConnected) { controller.destroy(); controllers.delete(container); }
+  }
+  for (const container of embedded ? [] : document.querySelectorAll(listSelector)) {
+    if (container.closest('.write_div,.comment_wrap')) continue;
+    const current = controllers.get(container);
+    if (!current) controllers.set(container, new Explorer(container));
+    else if (current.dirty || (current.posts.length && !current.bar.isConnected)) {
+      current.dirty = false;
+      current.scan();
+    }
+  }
+  const heading = document.querySelector(articleSelector);
+  const url = postURL(pageURL);
+  if (heading && url && (!article?.button.isConnected || article.url !== url)) {
+    article?.button.remove();
+    const title = heading.textContent.trim();
+    article = { url, title, button: bookmark({ title, url }, heading.parentElement, 'article') };
+  }
+  if (embedded && reported !== Boolean(heading)) {
+    reported = Boolean(heading);
+    reportArticle(url, reported);
+  }
+  if (article && reader) {
+    const bottom = [...controllers.values()].find(item => !item.search);
+    reader.attach(article, previousList, bottom?.visible || []);
+  }
+}
+
+function trackLink(event) {
+  if (!reader || !ordinaryClick(event)) return;
+  const link = event.target.closest?.('a[href]');
+  if (!link || link.hasAttribute('download') || link.closest('[data-dcr-index], [data-dcr-pane-shell], .write_div, .view_comment')) return;
+  const url = postURL(link.href);
+  if (!url) return;
+  let source;
+  for (const controller of controllers.values()) {
+    if (controller.container.contains(link) || controller.aside?.contains(link)) {
+      source = controller.source(url);
+      break;
+    }
+  }
+  source ||= feedSource(link);
+  const comments = link.matches('.reply_numbox') || new URL(link.href).searchParams.get('t') === 'cv';
+  if (reader.open(source, url, comments)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}
+
+const observer = new MutationObserver(records => {
+  let rescan = false;
+  for (const record of records) {
+    const container = record.target.closest?.(listSelector);
+    const current = controllers.get(container);
+    if (current) {
+      // Ignore our own row sorting and bookmark insertions.
+      const nodes = [...record.addedNodes, ...record.removedNodes];
+      if (nodes.some(node => node.nodeType !== Node.COMMENT_NODE && !node.matches?.('[data-dcr-bookmark]') &&
+        !(node.matches?.('tr,li') && current.posts.some(post => post.row === node && node.parentElement === container)))) {
+        current.dirty = true;
+        rescan = true;
+      }
+    } else if ([...record.addedNodes, ...record.removedNodes].some(node =>
+      node.nodeType === Node.ELEMENT_NODE && (node.matches(listSelector + ', .title_subject') || node.querySelector(listSelector + ', .title_subject')))) {
+      rescan = true;
+    }
+  }
+  if (rescan && !scheduled) scheduled = requestAnimationFrame(scanPage);
+});
+
+function theme() {
+  const root = document.documentElement;
+  if (!root || !settings?.enabled) return;
+  restoreNight ||= suspendNightMode();
+  if (embedded) root.setAttribute('data-dcr-embedded', '');
+  if (composing) root.dataset.dcrCompose = /\/write\/?$/.test(location.pathname) ? 'write' : 'edit';
+  root.dataset.dcrTheme = settings.theme === 'auto' ? (systemDark.matches ? 'dark' : 'light') : settings.theme;
+  root.dataset.dcrSize = settings.size;
+  root.toggleAttribute('data-dcr-compact', settings.compact);
+}
+
+function apply(next) {
+  const previous = settings;
+  settings = next.settings;
+  saved = new Set(next.urls);
+  if (!settings.enabled) {
+    if (!previous?.enabled) return;
+    observer.disconnect();
+    document.removeEventListener('click', trackLink, true);
+    reader?.destroy();
+    reader = undefined;
+    restoreNight?.();
+    restoreNight = undefined;
+    unmount?.();
+    unmount = undefined;
+    previousList = null;
+    cancelAnimationFrame(scheduled);
+    scheduled = 0;
+    for (const controller of controllers.values()) controller.destroy();
+    controllers.clear();
+    article?.button.remove();
+    article = null;
+    toast?.remove();
+    for (const key of ['theme', 'size', 'compact', 'embedded', 'compose']) document.documentElement.removeAttribute('data-dcr-' + key);
+    return;
+  }
+  if (next.context) previousList = next.context;
+  theme();
+  if (document.readyState === 'loading') return;
+  // Only the shared navigation and styles belong on an editing page.
+  // Never interpret a pasted table, a link or a draft as gallery content.
+  if (composing) {
+    unmount ||= mountLayout();
+    return;
+  }
+  if (!embedded && !unmount) {
+    unmount = mountLayout();
+    reader = createReader();
+    document.addEventListener('click', trackLink, true);
+  }
+  for (const controller of controllers.values()) {
+    if (previous?.fold !== settings.fold) controller.fold = settings.fold;
+    controller.update();
+  }
+  if (article) markSaved(article.button, article.url);
+  scanPage();
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+async function refresh() {
+  const current = ++revision;
+  let response;
+  try { response = await chrome.runtime.sendMessage({ type: 'READING_STATE' }); }
+  catch { return; } // The extension may have been reloaded in another tab.
+  if (current === revision && response?.ok) apply(response);
+}
+
+const supported = composing || location.hostname === 'search.dcinside.com' ||
+  (location.hostname === 'www.dcinside.com' && location.pathname === '/') ||
+  (location.hostname === 'gall.dcinside.com' && /^\/(?:[mnp]\/?|(?:(?:mgallery|mini|person)\/)?board\/(?:lists|view)\/?)?$/.test(location.pathname));
+
+if (window === top ? supported : embedded && postURL(pageURL)) {
+  if (embedded) frameControls();
+  chrome.runtime.onMessage.addListener((request, sender) => {
+    if (sender.id === chrome.runtime.id && request?.type === 'REFRESH_READING') refresh();
+  });
+  systemDark.addEventListener('change', theme);
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  document.addEventListener('DOMContentLoaded', () => {
+    if (settings?.enabled) apply({ settings, urls: saved });
+  }, { once: true });
+  refresh();
+}

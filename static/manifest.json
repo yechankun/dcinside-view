@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "디시뷰",
+  "version": "1.4.0",
+  "description": "디시인사이드 PC에서 목록과 본문을 나란히 읽고, 키워드로 글을 찾고, 원하는 테마와 보이스리플을 사용하세요.",
+  "minimum_chrome_version": "126",
+  "permissions": ["storage", "declarativeNetRequestWithHostAccess"],
+  "host_permissions": [
+    "https://gall.dcinside.com/*",
+    "https://www.dcinside.com/*",
+    "https://search.dcinside.com/*",
+    "https://upload.dcinside.com/*",
+    "https://json2.dcinside.com/*",
+    "https://msign.dcinside.com/*",
+    "https://android.clients.google.com/*",
+    "https://android.apis.google.com/*",
+    "https://firebaseinstallations.googleapis.com/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_title": "디시뷰 · 화면 설정과 저장한 글",
+    "default_popup": "panel.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "options_ui": { "page": "panel.html", "open_in_tab": true },
+  "content_scripts": [{
+    "matches": ["https://gall.dcinside.com/*", "https://www.dcinside.com/*", "https://search.dcinside.com/*"],
+    "js": ["site.js"],
+    "css": ["site.css", "board.css", "compose.css"],
+    "all_frames": true,
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://gall.dcinside.com/board/view*", "https://gall.dcinside.com/mgallery/board/view*", "https://gall.dcinside.com/mini/board/view*", "https://gall.dcinside.com/person/board/view*"],
+    "js": ["content.js"],
+    "all_frames": true,
+    "run_at": "document_idle"
+  }],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" }
+}

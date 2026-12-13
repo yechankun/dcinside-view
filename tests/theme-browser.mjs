@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const directory = fileURLToPath(new URL('../extension', import.meta.url));
+const executablePath = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() :
+  process.env.DC_VIEW_BROWSER || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const context = await chromium.launchPersistentContext('', {
+  executablePath, headless: true, viewport: { width: 1440, height: 950 },
+  args: ['--disable-extensions-except=' + directory, '--load-extension=' + directory],
+});
+context.setDefaultTimeout(6000);
+const errors = [];
+context.on('page', page => page.on('pageerror', e => errors.push(e.message)));
+
+const home = `
+  <section class="left_content">
+    <div class="mgall_info"><p class="txt">갤러리 안내</p><a class="mgall_make_go">만들기</a></div>
+    <div class="mgall_list_wrap">
+      <div class="hot_mgall_box"><header class="box_head">흥한 갤러리</header></div>
+      <div class="new_magll_box">신설 갤러리</div><div class="up_mgall_box">승격</div>
+    </div>
+    <div class="mini_list_wrap"><div class="hot_mini_box"><div class="hot_minigall">순위</div></div></div>
+    <div class="allandrank"><button class="btn_lightpurple_round">갤러리 전체보기</button></div>
+  </section>
+  <article class="category_listwrap"><div class="mini_new"><span class="tit">신설</span></div>
+    <div class="section_cate"><div class="btn_box under_paging"><span class="page_num">1/8</span></div></div>
+  </article>`;
+const actions = both => `
+  <div class="gallview_contents">
+    <div class="btn_recommend_box ${both ? 'recomuse_y' : 'recomuse_n'}">
+      <div class="inner_box">
+        <div class="inner"><div class="up_num_box"><p class="up_num">3</p></div>
+          <button class="btn_recom_up"><em class="icon_recom_up"></em></button></div>
+        ${both ? '<div class="inner"><button class="btn_recom_down"></button></div>' : ''}
+      </div>
+      <div class="recom_bottom_box"><button class="btn_share">공유</button><button>신고</button></div>
+      <aside class="dc-ai-poll-tip">투표 안내</aside>
+    </div>
+  </div>`;
+const form = guest => `
+  <section><header><div class="page_head"><div class="fl"><h2>갤러리</h2></div></div></header>
+    <div id="write_wrap"><form id="write">
+      <div class="clear"><fieldset>
+        ${guest ? '<div class="input_infotxt"><label class="txt_placeholder">비밀번호</label><input type="password" id="password"></div>' : ''}
+        <div class="write_subject"><ul class="subject_list"><li class="sel">정보</li></ul></div>
+        <div class="input_box input_write_tit"><input id="subject"></div>
+      </fieldset><div class="write_infobox"><p>안내</p></div></div>
+      <div class="temporary_save_box"><button type="button" class="btn_temp_save">임시</button></div>
+      <textarea id="memo" hidden></textarea>
+      <div class="write_type_box"><button type="button" class="btn_write_type">펌 금지</button></div>
+      <div class="btn_box write fr"><button class="btn_grey cancle">취소</button><button class="btn_blue btn_svc write">등록</button></div>
+    </form></div>
+  </section>`;
+const editor = `
+  <div class="note-editor note-frame">
+    <div class="note-toolbar">
+      <div class="note-btn-group note-mybutton"><button type="button" class="note-btn">
+        <label><input type="checkbox" id="chk_html">HTML</label>
+      </button></div>
+      <div class="note-btn-group note-mybutton"><button type="button" class="note-btn" id="format">글꼴</button></div>
+      <div class="note-dropdown-menu" hidden>글꼴 선택</div>
+    </div>
+    <div class="note-editing-area"><div class="note-editable" contenteditable="true">
+      <p style="font-family:monospace;color:rgb(0,100,180)">작성 중인 글</p>
+      <table class="gall_list"><tbody><tr><td>붙여넣은 표</td></tr></tbody></table>
+    </div></div>
+    <div class="note-statusbar">크기 조절</div>
+  </div>`;
+const dark = 'rgb(25, 26, 29)', surface = 'rgb(20, 21, 24)', light = 'rgb(255, 255, 255)';
+try {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  await context.route(/^https?:\/\//, route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('dark.css')) return route.fulfill({
+      contentType: 'text/css', body: 'body {background:#151515} .note-editor {color:white!important}',
+    });
+    const markup = url.pathname.includes('/view/') ? actions(url.searchParams.get('no') === '2') :
+      url.pathname.includes('/board/') ? form(url.searchParams.has('guest')) : home;
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html>
+      <html lang="ko"><meta charset="utf-8"><title>테마 검증</title>
+      <style>
+        .left_content,.mgall_info,.mgall_list_wrap,.hot_mgall_box,.new_magll_box,.up_mgall_box,
+        .mini_list_wrap,.hot_mini_box,.hot_minigall,.allandrank,.under_paging,.btn_recommend_box,
+        .note-toolbar,.note-editable,.note-statusbar,.note-dropdown-menu {background:white!important}
+        .mini_new .tit {background:#beb0d1;color:white}
+        .note-mybutton {display:inline-block;position:relative}
+        .note-mybutton:first-child button {position:absolute;left:940px}
+        .note-editable {min-height:230px}
+      </style><link rel="stylesheet" href="/dark.css" media="screen">
+      <div id="top" class="dcwrap"><header class="dcheader"></header>
+        <main id="container">${markup}</main><footer class="dcfoot">푸터</footer>
+      </div></html>` });
+  });
+  const panel = await context.newPage();
+  await panel.goto('chrome-extension://' + new URL(worker.url()).hostname + '/panel.html');
+  await panel.click('#enabled');
+  await panel.click('input[value=dark]');
+  const page = await context.newPage();
+  const bg = selector => page.locator(selector).evaluate(el => getComputedStyle(el).backgroundColor);
+  async function open(path) {
+    await page.goto('https://gall.dcinside.com/' + path);
+    await page.waitForSelector('html[data-dcr-theme=dark] [data-dcr-rail]', { state: 'attached' });
+    assert.equal(await page.locator('link').getAttribute('media'), 'not all');
+  }
+  for (const path of ['', 'm', 'n', 'p']) {
+    await open(path);
+    for (const sel of ['.mgall_info', '.mgall_list_wrap', '.hot_mgall_box', '.new_magll_box', '.up_mgall_box',
+      '.mini_list_wrap', '.hot_mini_box', '.hot_minigall', '.allandrank', '.dcfoot']) {
+      assert.equal(await bg(sel), dark, path + ' ' + sel);
+    }
+    assert.equal(await bg('.under_paging'), surface);
+    assert.equal(await bg('.mini_new .tit'), 'rgb(34, 45, 66)');
+    assert.equal(await bg('.btn_lightpurple_round'), 'rgb(34, 45, 66)');
+  }
+  for (const n of [1, 2]) {
+    await open('board/view/?id=garden&no=' + n);
+    assert.equal(await bg('.btn_recommend_box'), dark);
+    assert.equal(await page.isVisible('.dc-ai-poll-tip'), false);
+    assert.equal(await page.locator('.btn_recom_down').count(), n - 1);
+    await page.evaluate(() => {
+      document.querySelector('.btn_recom_up').onclick = () => { document.querySelector('.up_num').textContent = '4'; };
+    });
+    await page.click('.btn_recom_up');
+    assert.equal(await page.textContent('.up_num'), '4');
+    assert.ok(await page.isVisible('.btn_share'));
+  }
+
+  for (const path of ['board/write', 'mini/board/write/', 'person/board/modify/', 'mgallery/board/write/']) {
+    const guest = path.startsWith('mgallery/');
+    await open(path + '?id=garden' + (guest ? '&guest=1' : ''));
+    assert.equal(await page.getAttribute('html', 'data-dcr-compose'), path.includes('modify') ? 'edit' : 'write');
+    await page.fill('#subject', '임시 제목');
+    // Summernote replaces the plain form after page load.
+    const draft = await page.evaluate(html => {
+      document.querySelector('#memo').insertAdjacentHTML('afterend', html);
+      document.querySelector('#format').onclick = () => { document.querySelector('.note-dropdown-menu').hidden = false; };
+      window.originalEditor = document.querySelector('.note-editable');
+      return window.originalEditor.innerHTML;
+    }, editor);
+    await page.click('#format');
+    assert.ok(await page.isVisible('.note-dropdown-menu'));
+    assert.equal(await bg('.note-dropdown-menu'), dark);
+    assert.equal(await bg('.note-toolbar'), surface);
+    assert.equal(await bg('.note-editable'), dark);
+    assert.equal(await bg('.note-statusbar'), surface);
+    assert.equal(await page.locator('.note-editable p').evaluate(el => getComputedStyle(el).fontFamily), 'monospace');
+    assert.equal(await page.locator('[data-dcr-tools], [data-dcr-pane-shell]').count(), 0);
+    if (guest) assert.equal(await page.getAttribute('#password', 'placeholder'), '비밀번호');
+    for (const width of [1440, 880]) {
+      await page.setViewportSize({ width, height: 940 });
+      const [toolbar, html, submit, area] = await Promise.all(
+        ['.note-toolbar', '#chk_html', '.btn_svc', '.note-editor'].map(sel => page.locator(sel).boundingBox())
+      );
+      assert.ok(html.x >= toolbar.x && html.x + html.width <= toolbar.x + toolbar.width, 'HTML control inside editor');
+      assert.ok(width < 1050 ? submit.y >= area.y + area.height : submit.x >= area.x + area.width);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 1440, height: 950 });
+    await panel.click('input[value=light]');
+    await page.waitForSelector('html[data-dcr-theme=light]');
+    assert.equal(await bg('.note-editable'), light);
+    await panel.click('#enabled');
+    await page.waitForSelector('html:not([data-dcr-theme])');
+    assert.equal(await page.locator('[data-dcr-compose], [data-dcr-rail]').count(), 0);
+    assert.equal(await page.locator('link').getAttribute('media'), 'screen');
+    assert.equal(await page.inputValue('#subject'), '임시 제목');
+    assert.equal(await page.innerHTML('.note-editable'), draft);
+    assert.ok(await page.evaluate(() => window.originalEditor === document.querySelector('.note-editable')));
+    if (guest) assert.equal(await page.getAttribute('#password', 'placeholder'), null);
+    await panel.click('#enabled');
+    await panel.click('input[value=dark]');
+    await page.waitForSelector('html[data-dcr-theme=dark]');
+  }
+  assert.deepEqual(errors, []);
+  console.log('Gallery directories, post actions, writing, editing and theme restoration passed');
+} finally {
+  await context.close();
+}

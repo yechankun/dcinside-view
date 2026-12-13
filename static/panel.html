@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>디시뷰 · 화면 설정과 저장한 글</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/48.png" width="25" height="25" alt="">
+      <h1>디시뷰</h1>
+      <a href="help.html" target="_blank" rel="noopener">사용 방법</a>
+    </header>
+    <nav aria-label="메뉴">
+      <button type="button" id="settingsTab" aria-pressed="true" aria-controls="settings">화면 설정</button>
+      <button type="button" id="savedTab" aria-pressed="false" aria-controls="library">저장한 글 <span id="count">0</span></button>
+    </nav>
+    <form id="settings" autocomplete="off">
+      <label class="master">
+        <span><strong>디시 화면 개선</strong><small>왼쪽 탐색 메뉴와 본문 옆 글 목록</small></span>
+        <input type="checkbox" id="enabled" name="enabled" role="switch">
+      </label>
+      <fieldset id="details" disabled>
+        <div class="row">
+          <strong>테마</strong>
+          <div class="choices" role="group" aria-label="테마">
+            <label><input name="theme" type="radio" value="light" checked><span>라이트</span></label>
+            <label><input name="theme" type="radio" value="dark"><span>다크</span></label>
+            <label><input name="theme" type="radio" value="auto"><span>시스템</span></label>
+          </div>
+        </div>
+        <div class="row">
+          <strong>글자 크기</strong>
+          <div class="choices size" role="group" aria-label="글자 크기">
+            <label><input name="size" type="radio" value="small"><span>작게</span></label>
+            <label><input name="size" type="radio" value="normal" checked><span>보통</span></label>
+            <label><input name="size" type="radio" value="large"><span>크게</span></label>
+          </div>
+        </div>
+        <div class="checks">
+          <label><input name="compact" type="checkbox">한 줄 목록</label>
+          <label><input name="fold" type="checkbox" checked>공지 접어 두기</label>
+        </div>
+        <div class="fields">
+          <label for="interest">관심 키워드</label>
+          <small>제목 기준 · 쉼표로 구분</small>
+          <input id="interest" name="interest" maxlength="300" placeholder="예) 가이드, 사용기, 할인">
+          <label for="exclude">숨길 키워드</label>
+          <input id="exclude" name="exclude" maxlength="300" placeholder="예) 스포, 거래">
+        </div>
+      </fieldset>
+    </form>
+    <section id="library" hidden>
+      <input type="search" id="find" placeholder="제목 또는 갤러리 ID로 찾기" aria-label="저장한 글 검색">
+      <ul id="saved"></ul>
+      <p id="empty"></p>
+      <small>이 기기에 최대 200개까지 저장합니다.</small>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <footer>
+      <button type="button" id="voice">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>
+        보이스리플로 이동
+      </button>
+    </footer>
+  </main>
+</body>
+</html>

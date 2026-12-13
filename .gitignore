@@ -1,0 +1,21 @@
+# Dependencies, generated extension and distribution files
+node_modules/
+/extension/
+/dcinside-*/
+*.zip
+*.zip.sha256
+*.crx
+
+# Local browser data, test reports and configuration
+/artifacts/
+/test-results/
+/playwright-report/
+profile-*/
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.log
+.DS_Store
+Thumbs.db

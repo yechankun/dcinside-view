@@ -1,0 +1,207 @@
+import { postURL } from './reading.js';
+
+const glyphs = {
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  stack:'m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
+  mini:'M4 5h16v14H4zM8 10h4m-4 4h8',
+  person:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0Zm-12 13a8 7 0 0 1 16 0',
+  saved:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z',
+  down:'m6 9 6 6 6-6',
+  back:'m11 5-7 7 7 7M4 12h16',
+  columns:'M3 4h18v16H3zM10 4v16',
+  menu:'M3 6h18M3 12h18M3 18h18',
+  search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5',
+  close:'m6 6 12 12M18 6 6 18',
+  edit:'m15 5 4 4M4 20l4.5-1 12-12a1.5 1.5 0 0 0 0-2l-1.5-1.5a1.5 1.5 0 0 0-2 0l-12 12z',
+};
+export function icon(name) {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' + glyphs[name] + '"/></svg>';
+}
+export function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+export function control(name, title, className) {
+  const button = element('button', '', className);
+  button.type = 'button';
+  button.title = title;
+  button.setAttribute('aria-label', title);
+  button.innerHTML = icon(name);
+  return button;
+}
+
+// Relocate the native controls intact, including the site's listeners and
+// autocomplete state. Retain their precise places for the off switch.
+function move(node, parent, undo) {
+  if (!node) return;
+  const slot = document.createComment('dc-layout');
+  node.before(slot);
+  parent.append(node);
+  undo.push(() => slot.replaceWith(node));
+}
+
+function navigation(root, undo) {
+  const header = root.querySelector(':scope > .dcheader');
+  if (!header) return;
+  const rail = element('aside');
+  rail.dataset.dcrRail = '';
+  rail.setAttribute('aria-label', '디시인사이드 탐색');
+  root.prepend(rail);
+  undo.push(() => rail.remove());
+  move(header, rail, undo);
+  const nativeNav = root.querySelector(':scope > .gnb_bar');
+  const search = location.hostname === 'search.dcinside.com';
+  let nav;
+  if (!search && nativeNav) {
+    move(nativeNav, rail, undo);
+    nav = nativeNav.querySelector('.gnb_list');
+  } else {
+    nav = element('ul', '', 'gnb_list');
+    const routes = [['갤러리', '/'], ['마이너갤', '/m'], ['미니갤', '/n'], ['인물갤', '/p']];
+    for (const [name, route] of routes) {
+      const li = element('li'), link = element('a', name, 'link_gnb');
+      link.href = 'https://gall.dcinside.com' + route;
+      li.append(link);
+      nav.append(li);
+    }
+    rail.append(nav);
+  }
+  const secondary = element('div', '', 'dcr-secondary');
+  const glyph = ['grid','stack','mini','person'];
+  if (nav) {
+    [...nav.children].forEach((li, i) => {
+      const link = li.querySelector(':scope > a');
+      if (!link) return;
+      if (i < glyph.length) {
+        const symbol = element('span', '', 'dcr-symbol');
+        symbol.innerHTML = icon(glyph[i]);
+        link.prepend(symbol);
+        undo.push(() => symbol.remove());
+      } else move(link, secondary, undo);
+    });
+  }
+  const saved = control('saved', '저장한 글 열기', 'dcr-open-saved');
+  saved.append('저장한 글');
+  saved.onclick = event => {
+    if (!event.isTrusted) return;
+    if (root.hasAttribute('data-dcr-menu')) open(false);
+    chrome.runtime.sendMessage({ type: 'OPEN_SAVED' }).catch(() => {});
+  };
+  rail.append(saved);
+  move(root.querySelector(':scope > .visit_bookmark'), rail, undo);
+  const bottom = element('div', '', 'dcr-rail-end');
+  bottom.append(secondary);
+  move(header.querySelector('.area_links'), bottom, undo);
+  rail.append(bottom);
+
+  const mast = element('div', '', 'dcr-shortbar');
+  const menu = control('menu', '탐색 메뉴 열기', 'dcr-menu');
+  const home = element('a', '디시인사이드', 'dcr-home');
+  home.href = 'https://www.dcinside.com/';
+  const logo = header.querySelector('.logo_img');
+  if (logo && getComputedStyle(logo).backgroundImage !== 'none') {
+    const style = getComputedStyle(logo);
+    home.style.backgroundImage = style.backgroundImage;
+    home.style.backgroundSize = style.backgroundSize;
+    home.style.backgroundPosition = style.backgroundPosition;
+    home.setAttribute('data-wordmark', '');
+  }
+  const quickSave = control('saved', '저장한 글 열기', 'dcr-quick-saved');
+  quickSave.onclick = saved.onclick;
+  mast.append(menu, home, quickSave);
+  const close = control('close', '탐색 메뉴 닫기', 'dcr-close-nav');
+  const veil = element('div', '', 'dcr-veil');
+  root.prepend(mast, veil);
+  rail.prepend(close);
+  const open = value => {
+    root.toggleAttribute('data-dcr-menu', value);
+    menu.setAttribute('aria-expanded', String(value));
+    if (value) close.focus();
+    else menu.focus();
+  };
+  menu.onclick = () => open(true);
+  close.onclick = veil.onclick = () => open(false);
+  const escape = event => { if (event.key === 'Escape' && root.hasAttribute('data-dcr-menu')) open(false); };
+  document.addEventListener('keydown', escape);
+  undo.push(() => {
+    mast.remove();
+    veil.remove();
+    root.removeAttribute('data-dcr-menu');
+    document.removeEventListener('keydown', escape);
+  });
+}
+
+function galleryIntro(root, undo) {
+  const heading = root.querySelector('.left_content .page_head h2');
+  const intro = root.querySelector('.left_content .issue_wrap');
+  if (!heading || !intro?.querySelector('.issuebox')) return;
+  const button = control('down', '갤러리 소개 펼치기', 'dcr-about');
+  heading.after(button);
+  const summary = intro.querySelector('.mintro_txt')?.textContent.trim();
+  const description = element('p', summary, 'dcr-description');
+  if (summary) heading.parentElement.append(description);
+  const cover = intro.querySelector('.mintro_imgbox.in_img .cover');
+  const thumb = element('span', '', 'dcr-cover');
+  if (cover) {
+    thumb.style.backgroundImage = cover.style.backgroundImage;
+    heading.parentElement.prepend(thumb);
+  }
+  const disclose = show => {
+    intro.toggleAttribute('data-dcr-closed', !show);
+    button.title = show ? '갤러리 소개 접기' : '갤러리 소개 펼치기';
+    button.setAttribute('aria-expanded', String(show));
+    button.setAttribute('aria-label', button.title);
+    description.hidden = show;
+    thumb.hidden = show;
+  };
+  disclose(false);
+  button.onclick = () => disclose(intro.hasAttribute('data-dcr-closed'));
+  undo.push(() => {
+    intro.removeAttribute('data-dcr-closed');
+    button.remove();
+    description.remove();
+    thumb.remove();
+  });
+}
+
+export function mountLayout() {
+  const undo = [];
+  const root = document.querySelector('.dcwrap');
+  if (root) {
+    navigation(root, undo);
+    galleryIntro(root, undo);
+    // DC clears the guest password label after DOMContentLoaded.
+    const password = root.querySelector('#write_wrap > form > .clear > fieldset .input_infotxt > #password[type=password]:not([placeholder])');
+    if (password) {
+      const hint = password.parentElement.querySelector('label')?.textContent.trim() || '비밀번호';
+      password.placeholder = hint;
+      undo.push(() => {
+        if (password.placeholder === hint) password.removeAttribute('placeholder');
+      });
+    }
+  }
+  return () => { for (const restore of undo.reverse()) restore(); };
+}
+
+export function remember(context) {
+  chrome.runtime.sendMessage({ type: 'KEEP_LIST', context: { ...context, time: Date.now() } }).catch(() => {});
+}
+
+export function compactPost(post) {
+  return { title: post.title.slice(0, 180), url: post.url, subject: post.subject.slice(0, 30),
+    replies: post.replies, date: post.row.querySelector('.gall_date')?.textContent.trim().slice(0, 18) || '' };
+}
+
+export function listURL(address) {
+  const url = new URL(address);
+  url.hash = '';
+  if (postURL(address)) {
+    url.pathname = url.pathname.replace(/view\/?$/, 'lists/');
+    url.searchParams.delete('no');
+    url.searchParams.delete('t');
+  }
+  return url.href;
+}
