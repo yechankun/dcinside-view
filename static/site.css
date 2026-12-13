@@ -384,7 +384,24 @@ html[data-dcr-theme] {
     box-sizing:border-box; border-right:1px solid var(--line); display:flex; flex-direction:column; text-align:left;
   }
   &[data-dcr-reading] [data-dcr-index] { display:none }
-  .dcr-back { flex:none; display:flex; align-items:center; gap:9px; height:71px; padding:0 24px; border-bottom:1px solid var(--line); color:var(--ink) !important; font:600 15px var(--font); text-decoration:none }
+  .dcr-index-bar {
+    height:71px; box-sizing:border-box; flex:none; display:flex; align-items:center; gap:7px;
+    padding:0 14px; border-bottom:1px solid var(--line);
+  }
+  .dcr-index-bar :is(.dcr-back,.dcr-rail-toggle) {
+    display:inline-flex; flex:none; align-items:center; justify-content:center;
+    color:var(--mute) !important; border:0; width:32px; height:32px; padding:0; background:none; border-radius:4px;
+  }
+  .dcr-index-bar .dcr-rail-toggle { order:1; margin-left:auto }
+  .dcr-index-bar :is(.dcr-back,.dcr-rail-toggle):hover { background:var(--hover); color:var(--accent) !important }
+  .dcr-index-bar [aria-expanded=false], .dcr-pane-bar [aria-expanded=false] { color:var(--accent) !important }
+  .dcr-context { display:inline-flex; align-items:center; position:relative; min-width:0; gap:4px; color:var(--accent) }
+  .dcr-context b { font:650 15px/32px var(--font); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .dcr-context svg { width:14px; flex:none }
+  .dcr-context select { cursor:pointer; position:absolute; inset:0; width:100%; height:100%; opacity:0; font:14px var(--font) }
+  .dcr-context:focus-within { outline:2px solid var(--accent); outline-offset:2px }
+  &[data-dcr-no-rail] { --nav:0px }
+  @media (min-width:1241px) { &[data-dcr-no-rail] [data-dcr-rail] { display:none } }
   .dcr-entries { overflow:auto; position:relative; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; overscroll-behavior:contain }
   .dcr-entries > a { display:block; padding:16px 23px; text-decoration:none !important; border-bottom:1px solid var(--line); color:var(--ink) !important }
   .dcr-entries > a:hover { background:var(--hover) }
@@ -405,7 +422,7 @@ html[data-dcr-theme] {
     --bar:71px; container-type:inline-size;
   }
   .dcr-pane-bar {
-    display:flex; align-items:center; gap:18px; box-sizing:border-box;
+    display:flex; align-items:center; gap:10px; box-sizing:border-box;
     height:var(--bar); flex:none; width:min(840px,100% - 2 * clamp(20px,4.5cqi,58px)); margin:0 auto;
     border-bottom:1px solid var(--line); color:var(--ink);
   }
@@ -414,8 +431,28 @@ html[data-dcr-theme] {
     padding:0; border:0; height:32px; background:none; color:var(--mute) !important; font:500 13px var(--font); text-decoration:none;
   }
   .dcr-pane-bar button:hover,.dcr-pane-bar a:hover,.dcr-pane-status button { color:var(--accent) !important }
-  .dcr-pane-bar strong { color:var(--ink); font:600 15px var(--font); overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-  .dcr-pane-bar a { margin-left:auto }
+  .dcr-pane-bar strong { min-width:0; margin-right:auto; color:var(--ink); font:600 15px var(--font); overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .dcr-pane-bar button, .dcr-pane-bar .dcr-open-tab { width:32px; justify-content:center; border-radius:4px }
+  .dcr-pane-bar button:hover:not(:disabled), .dcr-pane-bar .dcr-open-tab:hover { background:var(--hover) }
+  .dcr-pane-bar button:disabled { opacity:.3; cursor:default }
+  .dcr-pane-bar .dcr-position { color:var(--mute); font:500 13px var(--font); font-variant-numeric:tabular-nums; white-space:nowrap }
+  .dcr-pane-bar .dcr-context { max-width:40% }
+  .dcr-pane-bar .dcr-context + strong { margin-left:7px }
+  .dcr-pane-bar .dcr-comments { margin-left:4px }
+  body > .dcr-pane-bar {
+    position:fixed; top:0; left:calc(var(--nav) + var(--column)); right:0; height:71px;
+    width:auto; padding-inline:var(--gutter); z-index:989; background:var(--paper);
+  }
+  &[data-dcr-split]:not([data-dcr-pane]) #top.dcwrap { padding-top:71px !important }
+  .dcwrap .list_array_option .array_tab button.on, .dcwrap .list_array_option .center_box a.on {
+    color:var(--accent) !important; font-weight:700 !important; box-shadow:inset 0 -2px var(--accent) !important;
+  }
+  .dcwrap .center_box > .inner > ul > li > a.on { display:inline-block; line-height:34px }
+  @media (max-width:600px) {
+    .dcr-pane-bar { gap:2px }
+    .dcr-pane-bar .dcr-context + strong { color:transparent; width:0; margin-left:0 }
+    .dcr-pane-bar .dcr-position { font-size:12px }
+  }
   .dcr-pane-bar .dcr-pane-back { display:none }
   &[data-dcr-reading] .dcr-pane-back { display:inline-flex }
   .dcr-pane-body { flex:1; min-height:0 }
@@ -559,7 +596,9 @@ html[data-dcr-theme] {
     .dcwrap[data-dcr-menu] .dcr-veil { display:block; position:fixed; inset:0; background:#080d194d; z-index:1000 }
     [data-dcr-index] { padding-top:48px }
     [data-dcr-pane-shell] { top:49px; --bar:66px }
-    .dcr-back { height:68px }
+    .dcr-index-bar { height:67px }
+    .dcr-index-bar .dcr-rail-toggle { display:none }
+    body > .dcr-pane-bar { top:49px; height:66px }
     & { scroll-padding-top:53px }
     #top.dcwrap #container { padding-top:12px }
   }

@@ -11,7 +11,7 @@ await mkdir(output, { recursive: true });
 await cp(new URL('static/', root), output, { recursive: true });
 const manifest = new URL('manifest.json', output);
 await writeFile(manifest, withVersion(await readFile(manifest), version));
-for (const [entry, format] of [['background', 'esm'], ['site', 'iife'], ['panel', 'esm'], ['content', 'iife'], ['recorder', 'esm'], ['encoder', 'iife']]) {
+for (const [entry, format] of [['background', 'esm'], ['site', 'iife'], ['panel', 'esm'], ['update', 'esm'], ['content', 'iife'], ['recorder', 'esm'], ['encoder', 'iife']]) {
   await build({
     entryPoints: [fileURLToPath(new URL(`src/${entry}.js`, root))],
     outfile: fileURLToPath(new URL(`${entry}.js`, output)),

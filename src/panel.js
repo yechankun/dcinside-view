@@ -1,7 +1,20 @@
 import { defaults, postURL, preferences } from './reading.js';
+import { newer } from './release.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('settings');
+const version = chrome.runtime.getManifest().version;
+function displayUpdate(info) {
+  const ready = newer(info?.version, version);
+  const button = byId('update');
+  button.textContent = ready ? 'v' + info.version + ' 업데이트' : 'v' + version + ' · 업데이트 확인';
+  button.classList.toggle('available', ready);
+}
+chrome.management.getSelf().then(async self => {
+  if (self.installType !== 'development') return;
+  displayUpdate((await chrome.storage.local.get('releaseInfo')).releaseInfo);
+  byId('update').hidden = false;
+});
 let library = [];
 
 function error(message) {
@@ -91,6 +104,7 @@ byId('voice').onclick = async () => {
 };
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
+  if (changes.releaseInfo) displayUpdate(changes.releaseInfo.newValue);
   if (changes.reading) displaySettings(changes.reading.newValue);
   if (changes.saved) {
     library = changes.saved.newValue || [];

@@ -2,6 +2,7 @@ import { authenticate } from './auth.js';
 import { galleryContext, readingOrigins as origins, samePost, voiceMarkup } from './shared.js';
 import { networkRules } from './network.js';
 import { editSaved, postURL, preferences } from './reading.js';
+import { latest, showUpdate } from './release.js';
 
 const rulesReady = chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [1, 2, 3], addRules: networkRules(chrome.runtime.id) });
 // Attach a handler immediately; actual operations still report a rejected setup.
@@ -137,8 +138,24 @@ chrome.storage.onChanged.addListener((changes, area) => {
   });
 });
 
+const updateAlarm = 'dcview-release';
+async function scheduleChecks() {
+  if ((await chrome.management.getSelf()).installType !== 'development') return;
+  if (!await chrome.alarms.get(updateAlarm)) {
+    await chrome.alarms.create(updateAlarm, { delayInMinutes: 3, periodInMinutes: 360 });
+  }
+}
+chrome.runtime.onStartup.addListener(scheduleChecks);
+chrome.alarms.onAlarm.addListener(async alarm => {
+  if (alarm.name !== updateAlarm || (await chrome.storage.local.get('disableChecks')).disableChecks) return;
+  try { await showUpdate((await latest()).version); }
+  catch { /* Offline or rate limited. Keep the last successful result. */ }
+});
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  await scheduleChecks();
+  const { releaseInfo } = await chrome.storage.local.get('releaseInfo');
+  if (releaseInfo?.version) await showUpdate(releaseInfo.version);
 });
 
 // Keep only recent target references; no audio is stored here.

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>디시뷰 업데이트</title>
+  <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="update.css">
+  <script type="module" src="update.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="icons/48.png" width="30" height="30" alt="">
+      <h1>디시뷰</h1>
+      <a href="panel.html">화면 설정</a>
+    </header>
+    <section>
+      <p id="version"></p>
+      <h2 id="heading">새 버전을 확인하고 있습니다</h2>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="apply" type="button" hidden>업데이트</button>
+        <button id="check" type="button" disabled>다시 확인</button>
+        <a id="notes" target="_blank" rel="noopener noreferrer" href="https://github.com/yechankun/dcinside-view/releases/latest">릴리즈 노트 ↗</a>
+      </div>
+      <button id="forget" type="button" hidden>설치 폴더 연결 해제</button>
+    </section>
+    <label><input type="checkbox" id="auto" checked> GitHub에서 새 버전 자동 확인</label>
+    <p>6시간마다 확인하고 새 버전이 있으면 디시뷰 아이콘에 ↑ 표시를 띄웁니다. 설치는 업데이트 버튼을 눌렀을 때만 진행됩니다.</p>
+    <details id="manual">
+      <summary>직접 업데이트하는 방법</summary>
+      <p><a href="https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip" rel="noopener noreferrer" target="_blank">설치 ZIP 다운로드 ↗</a></p>
+      <p>작성 중인 글과 녹음을 먼저 저장하세요. ZIP을 풀어 설치 폴더에 덮어쓴 후 Chrome 개발자 모드가 켜진 상태에서 아래 버튼을 누르세요. 열어 둔 디시 탭은 한 번 새로고침하세요.</p>
+      <button id="reload" type="button">디시뷰 다시 불러오기</button>
+    </details>
+  </main>
+</body>
+</html>

@@ -1,6 +1,7 @@
+import { listContext, navigation, postAddress } from './reader-nav.js';
 import { postURL } from './reading.js';
 import { readingOrigins } from './shared.js';
-import { compactPost, control, element, icon, listURL, remember } from './layout.js';
+import { compactPost, element, icon, listURL, remember } from './layout.js';
 
 function galleryName() {
   const heading = document.querySelector('.page_head h2')?.cloneNode(true);
@@ -33,32 +34,20 @@ export function feedSource(link) {
 }
 
 function directSource(article, context, fallback) {
-  if (context?.posts.some(post => post.url === article.url)) return context;
+  if (context?.posts.some(post => post.url === article.url)) {
+    const from = new URL(context.list), current = new URL(location.href);
+    const matches = ['exception_mode', 'search_head', 'page'].every(key =>
+      !current.searchParams.has(key) || from.searchParams.get(key) === current.searchParams.get(key));
+    if (matches) return context;
+  }
   if (!fallback.length) return;
   const posts = fallback.slice(0, 100).map(compactPost);
   if (!posts.some(post => post.url === article.url)) {
     posts.unshift({ title: article.title, url: article.url, subject: '읽는 중' });
     posts.length = Math.min(posts.length, 100);
   }
-  return { list: listURL(article.url), posts };
-}
-
-function syncFocus(button) {
-  const hidden = document.documentElement.hasAttribute('data-dcr-reading');
-  button.querySelector('span').textContent = button.title = hidden ? '목록 보기' : '목록 접기';
-  button.setAttribute('aria-label', button.title);
-  button.setAttribute('aria-expanded', String(!hidden));
-}
-
-function focusControl() {
-  const toggle = control('columns', '목록 접기', 'dcr-focus');
-  toggle.append(element('span'));
-  toggle.onclick = () => {
-    document.documentElement.toggleAttribute('data-dcr-reading');
-    syncFocus(toggle);
-  };
-  syncFocus(toggle);
-  return toggle;
+  const list = listURL(location.href);
+  return { list, posts, section: listContext(list) };
 }
 
 // Mount once for the whole reading session. Only the selection changes when
@@ -69,20 +58,24 @@ function createIndex(source, choose, backToList) {
   index.setAttribute('aria-label', '게시글 목록');
   const back = element('a', '', 'dcr-back');
   back.innerHTML = icon('back');
-  back.append('목록으로');
+  back.title = '목록으로';
+  back.setAttribute('aria-label', back.title);
   back.href = source.list;
   back.onclick = backToList;
   const entries = element('div', '', 'dcr-entries');
-  index.append(back, entries);
+  const heading = element('div', '', 'dcr-index-bar');
+  heading.append(back);
+  index.append(heading, entries);
   const links = new Map();
   let active;
   for (const post of source.posts) {
     if (links.has(post.url)) continue;
     const link = element('a');
-    link.href = post.url;
+    link.href = postAddress(source, post.url);
     const title = element('strong', post.title);
     if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
-    link.append(title, element('small', [post.subject, post.date].filter(Boolean).join('   ·   ')));
+    const subject = post.subject === source.section?.category ? '' : post.subject;
+    link.append(title, element('small', [subject, post.date].filter(Boolean).join('   ·   ')));
     link.onclick = event => {
       if (!ordinaryClick(event)) return;
       event.preventDefault();
@@ -101,6 +94,10 @@ function createIndex(source, choose, backToList) {
       active?.removeAttribute('aria-current');
       active = next;
       active.setAttribute('aria-current', 'page');
+      this.reveal();
+    },
+    reveal() {
+      if (!active) return;
       // Don't move a partially visible item that the user just clicked.
       if (entries.clientHeight && (active.offsetTop + active.offsetHeight <= entries.scrollTop ||
           active.offsetTop >= entries.scrollTop + entries.clientHeight)) {
@@ -113,18 +110,11 @@ function createIndex(source, choose, backToList) {
 // The native page keeps its own comment handlers, challenge UI and media.
 // A fresh browsing context avoids an extra iframe entry in Back/Forward and
 // makes a late response to an earlier click incapable of replacing the post.
-function createPane(backToList) {
+function createPane(nav) {
   const shell = element('section');
   shell.dataset.dcrPaneShell = '';
   shell.setAttribute('aria-label', '본문과 댓글');
-  const header = element('div', '', 'dcr-pane-bar');
-  const back = control('back', '목록으로', 'dcr-pane-back');
-  back.onclick = backToList;
-  const label = element('strong');
-  const full = element('a', '새 탭에서 열기 ↗');
-  full.target = '_blank';
-  full.rel = 'noopener';
-  header.append(back, focusControl(), label, full);
+  const { bar: header, label } = nav;
   const body = element('div', '', 'dcr-pane-body');
   const status = element('div', '', 'dcr-pane-status');
   status.setAttribute('role', 'status');
@@ -155,8 +145,7 @@ function createPane(backToList) {
   function load(post, comments, name) {
     current = post.url;
     clearTimeout(timer);
-    label.textContent = name || '게시글';
-    full.href = post.url;
+    label.textContent = name || '';
     shell.setAttribute('aria-busy', 'true');
     retry.hidden = status.hidden = true;
     frame = element('iframe');
@@ -175,6 +164,7 @@ function createPane(backToList) {
   }
   return {
     load,
+    comments() { frame?.contentWindow?.postMessage({ type: 'DCR_COMMENTS' }, readingOrigins[0]); },
     scrollTop() { frame?.contentWindow?.postMessage({ type: 'DCR_TOP' }, readingOrigins[0]); },
     destroy() {
       clearTimeout(timer);
@@ -191,17 +181,19 @@ export function createReader() {
   const original = { url: location.href, state: history.state, title: document.title };
   const native = postURL(original.url);
   const groups = new Map();
-  let source, index, selected, pane, direct, toggle, group;
+  let source, index, selected, pane, direct, nav, group;
   const nativeLabel = galleryName();
   const closePane = () => {
     pane?.destroy();
     pane = null;
     root.removeAttribute('data-dcr-pane');
-    if (toggle) syncFocus(toggle);
+
     document.title = original.title;
   };
   const reset = () => {
     if (index) source.offset = index.entries.scrollTop;
+    nav?.destroy();
+    nav = null;
     index?.element.remove();
     index = source = selected = group = null;
     root.removeAttribute('data-dcr-split');
@@ -230,21 +222,24 @@ export function createReader() {
     }
     selected = url;
     index.select(url);
+    nav.select(url);
     if (push) {
-      const address = location.origin === readingOrigins[0] ? url + (comments ? '&t=cv' : '') : original.url;
+      const address = location.origin === readingOrigins[0] ? postAddress(source, url) + (comments ? '&t=cv' : '') : original.url;
       history.pushState({ dcrGroup: group, url, comments }, '', address);
     }
     if (url === native) {
       closePane();
+      nav.label.textContent = '';
+      document.body.append(nav.bar);
       return;
     }
     if (!pane) {
       for (const media of document.querySelectorAll('.write_div :is(audio,video)')) media.pause();
       root.setAttribute('data-dcr-pane', '');
-      pane = createPane(backToList);
+      pane = createPane(nav);
     }
     document.title = post.title + ' - ' + (source.label || nativeLabel || '디시인사이드');
-    pane.load(post, comments, source.label || nativeLabel);
+    pane.load(post, comments, nativeLabel);
     if (source.state && !native && location.origin === readingOrigins[0]) {
       remember({ ...source, to: url, offset: index.entries.scrollTop });
     }
@@ -259,6 +254,10 @@ export function createReader() {
       if (groups.size > 12) groups.delete(groups.keys().next().value);
       root.setAttribute('data-dcr-split', '');
       index = createIndex(next, select, backToList);
+      nav = navigation(next, index, select, backToList, () => {
+        if (pane) pane.comments();
+        else scrollToComments();
+      });
     }
     select(url, comments, push);
     return true;
@@ -277,14 +276,10 @@ export function createReader() {
       if (!native || direct || !article.button.isConnected) return;
       direct = directSource(article, context, fallback);
       if (!direct) return;
-      toggle = focusControl();
-      const toolbar = document.querySelector('.page_head .fl') || article.button.closest('.gallview_head');
-      toolbar.prepend(toggle);
       if (!source) open(direct, native, false, false);
     },
     destroy() {
       window.removeEventListener('popstate', restore);
-      toggle?.remove();
       if (groups.has(history.state?.dcrGroup)) history.replaceState(original.state, '', original.url);
       if (source) reset();
       groups.clear();
@@ -297,11 +292,15 @@ export function reportArticle(url, found) {
   parent.postMessage({ type: 'DCR_ARTICLE', url, gallery, found }, location.ancestorOrigins[0]);
 }
 
+function scrollToComments() {
+  document.querySelector('#focus_cmt, .view_comment, .comment_wrap, .cmt_write_box')?.scrollIntoView({ block: 'start' });
+}
+
 export function frameControls() {
   window.addEventListener('message', event => {
-    if (event.source === parent && event.origin === location.ancestorOrigins[0] && event.data?.type === 'DCR_TOP') {
-      window.scrollTo(0, 0);
-    }
+    if (event.source !== parent || event.origin !== location.ancestorOrigins[0]) return;
+    if (event.data?.type === 'DCR_TOP') window.scrollTo(0, 0);
+    if (event.data?.type === 'DCR_COMMENTS') scrollToComments();
   });
   // Ordinary outgoing links should not replace the embedded post and leave
   // the visible selection, URL and voice target out of sync.

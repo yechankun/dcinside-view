@@ -4,6 +4,7 @@ import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
 import { isReaderFrame } from './shared.js';
 import { createReader, feedSource, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { suspendNightMode } from './theme.js';
+import { listContext } from './reader-nav.js';
 
 let unmount;
 let reader;
@@ -166,6 +167,7 @@ class Explorer {
     const state = { scope: this.scope, query: this.query.value, sort: this.sort.value, fold: this.fold,
       showExcluded: this.showExcluded, y: postURL(pageURL) ? 0 : scrollY };
     return { list: listURL(pageURL), posts: posts.slice(0, 100).map(compactPost), state,
+      section: listContext(listURL(pageURL), this.scope, this.options),
       label: this.search ? '검색 결과' : undefined };
   }
 

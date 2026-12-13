@@ -14,6 +14,13 @@ const errors = [];
 context.on('page', page => page.on('pageerror', e => errors.push(e.message)));
 
 const home = `
+  <section class="right_content"><div id="login" class="login_wrap mandudel">
+    <div class="user_info"><span class="user_name">ㅇㅇ님</span><a class="btn_inout logout">로그아웃</a>
+      <span class="otp_box"><i class="sp_otp icon_otp"></i></span></div>
+    <div class="user_option"><ul><li><span><a>MY갤로그</a></span></li><li><span><a>고정닉정보</a></span></li>
+      <li><span>즐겨찾기</span></li><li><span>운영/가입</span></li><li><span>스크랩</span></li><li><span>알림</span></li>
+    </ul></div>
+  </div></section>
   <section class="left_content">
     <div class="mgall_info"><p class="txt">갤러리 안내</p><a class="mgall_make_go">만들기</a></div>
     <div class="mgall_list_wrap">
@@ -27,6 +34,10 @@ const home = `
     <div class="section_cate"><div class="btn_box under_paging"><span class="page_num">1/8</span></div></div>
   </article>`;
 const actions = both => `
+  <div class="view_comment"><div class="cmt_write_box">
+    <div class="user_info_input id"><label>ㅇㅇ</label></div>
+    <div class="user_info_input nomem_nick"><input value="ㅇㅇ"></div>
+  </div></div>
   <div class="gallview_contents">
     <div class="btn_recommend_box ${both ? 'recomuse_y' : 'recomuse_n'}">
       <div class="inner_box">
@@ -84,6 +95,7 @@ try {
         .mini_list_wrap,.hot_mini_box,.hot_minigall,.allandrank,.under_paging,.btn_recommend_box,
         .note-toolbar,.note-editable,.note-statusbar,.note-dropdown-menu {background:white!important}
         .mini_new .tit {background:#beb0d1;color:white}
+        .mandudel .user_option li > span,.user_info_input.id label,.user_info_input input[readonly] {background:#f3f3f3;color:#999}
         .note-mybutton {display:inline-block;position:relative}
         .note-mybutton:first-child button {position:absolute;left:940px}
         .note-editable {min-height:230px}
@@ -112,6 +124,9 @@ try {
     assert.equal(await bg('.under_paging'), surface);
     assert.equal(await bg('.mini_new .tit'), 'rgb(34, 45, 66)');
     assert.equal(await bg('.btn_lightpurple_round'), 'rgb(34, 45, 66)');
+    assert.equal(await bg('.btn_inout.logout'), surface);
+    assert.equal(await bg('.user_option li:first-child > span'), surface);
+    assert.equal(await page.locator('.user_option a').first().evaluate(el => getComputedStyle(el).color), 'rgb(211, 214, 220)');
   }
   for (const n of [1, 2]) {
     await open('board/view/?id=garden&no=' + n);
@@ -124,6 +139,17 @@ try {
     await page.click('.btn_recom_up');
     assert.equal(await page.textContent('.up_num'), '4');
     assert.ok(await page.isVisible('.btn_share'));
+    await page.locator('.view_comment').evaluate(el => el.insertAdjacentHTML('beforeend',
+      '<div class="reply_box"><div class="user_info_input id"><input readonly value="ㅇㅇ"></div></div>'));
+    for (const sel of ['.user_info_input.id label','.nomem_nick input','.reply_box input']) {
+      assert.equal(await bg(sel), dark);
+      assert.equal(await page.locator(sel).evaluate(el => getComputedStyle(el).color), 'rgb(211, 214, 220)');
+    }
+    await panel.click('input[value=light]');
+    await page.waitForSelector('html[data-dcr-theme=light]');
+    assert.equal(await bg('.user_info_input.id label'), light);
+    await panel.click('input[value=dark]');
+    await page.waitForSelector('html[data-dcr-theme=dark]');
   }
 
   for (const path of ['board/write', 'mini/board/write/', 'person/board/modify/', 'mgallery/board/write/']) {

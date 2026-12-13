@@ -1,9 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { listContext, postAddress } from '../src/reader-nav.js';
 import {
   defaults, editSaved, gallerySearch, highlights, infoLabel, keywords, matches,
   MAX_SAVED, ordered, postURL, preferences, rulesFor,
 } from '../src/reading.js';
+
+test('현재 탭과 말머리를 한 번만 표시하고 다른 갤러리에 목록 조건을 넘기지 않는다', () => {
+  const list = 'https://gall.dcinside.com/mgallery/board/lists/?id=sample';
+  const post = 'https://gall.dcinside.com/mgallery/board/view/?id=sample&no=123';
+  const options = {
+    querySelector: () => null,
+    querySelectorAll: () => [{ textContent:'정보', getAttribute:() => 'listSearchHead(10);' }],
+  };
+  assert.equal(listContext(list, 'all', null).title, '전체글');
+  assert.equal(listContext(list + '&exception_mode=recommend', 'all', null).title, '개념글');
+  assert.equal(listContext(list + '&search_head=10', 'all', options).title, '정보');
+  assert.equal(listContext(list, 'interest', null).title, '관심글');
+  const filters = '&exception_mode=recommend&search_head=10&page=3';
+  const source = { list:list + filters + '&s_keyword=test' };
+  assert.equal(postAddress(source, post), post + filters);
+  const other = post.replace('sample', 'other');
+  assert.equal(postAddress(source, other), other);
+});
 
 test('화면 개선은 설치 시 꺼져 있고 잘못된 설정·인증 정보는 제외한다', () => {
   assert.equal(defaults.enabled, false);

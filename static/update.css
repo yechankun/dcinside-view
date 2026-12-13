@@ -1,0 +1,18 @@
+body { width:min(100%,608px); line-height:1.65; word-break:keep-all }
+header { margin-bottom:32px }
+section { border-block:1px solid var(--line); padding:30px 0; margin-bottom:24px }
+h2 { font-size:23px; letter-spacing:-.7px; color:var(--ink); margin:4px 0 9px }
+p { font-size:14px; color:var(--muted) }
+#version { color:var(--accent); font-weight:600; font-variant-numeric:tabular-nums }
+.actions { display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin-top:22px }
+a,button { font-weight:500; font-size:14px; color:var(--accent) }
+#apply { background:var(--accent); color:var(--paper); border-radius:5px; padding:10px 18px; font-weight:650 }
+#apply:hover { filter:brightness(1.1); text-decoration:none }
+button:disabled { opacity:.6; cursor:default }
+#forget { font-size:13px; margin-top:14px; color:var(--muted) }
+label { display:flex; gap:8px; align-items:center; font-weight:600; margin-bottom:6px }
+input { accent-color:var(--accent) }
+details { border-top:1px solid var(--line); margin-top:24px; padding-top:18px }
+summary { cursor:pointer; color:var(--text); font-weight:550 }
+details p, details button { margin-top:12px }
+button:not(:disabled):not(#apply):hover { text-decoration:underline; text-underline-offset:3px }

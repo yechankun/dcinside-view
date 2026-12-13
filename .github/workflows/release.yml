@@ -34,14 +34,13 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: node tools/plan-release.mjs
       - run: npm ci
-      - name: Build the extension and ZIP
+      - name: Build ZIP and test the packaged extension
         env:
           DC_RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: npm run package
-      - run: npm test
+        run: npm test
       - name: Install Chrome for Testing
         run: node node_modules/playwright-core/cli.js install chromium --no-shell
-      - name: Test voice recording, reading and themes with local fixtures
+      - name: Test recording, reading, themes and updates with local fixtures
         env:
           DC_VIEW_BROWSER: chromium
         run: npm run test:browser
@@ -94,7 +93,9 @@ jobs:
           2. 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드합니다**를 누릅니다.
           3. manifest.json이 바로 들어 있는 폴더를 선택하고 디시인사이드 탭을 새로고침합니다.
 
-          업데이트할 때는 기존 설치 폴더에 덮어쓴 뒤 확장 프로그램의 새로고침 버튼을 누르세요. 화면 개선은 확장 아이콘에서 켤 수 있습니다.
+          **기존 사용자**는 디시뷰 아이콘에서 **업데이트 확인**을 누르세요. 처음에는 GitHub 다운로드를 허용하고 설치 폴더를 선택합니다.
+          업데이트 버튼이 없는 구버전에서는 이번 한 번만 ZIP을 기존 폴더에 덮어쓰고 chrome://extensions/ 에서 디시뷰를 새로고침하세요.
+          개발자 모드는 켜 두세요. 작성 중인 글과 녹음은 먼저 저장하고 업데이트가 끝나면 열어 둔 디시 탭을 새로고침하세요.
           NOTES
           state=$(gh api "repos/$GH_REPO/releases?per_page=100" |
             jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | if .draft then .target_commitish else "published" end')

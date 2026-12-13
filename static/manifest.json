@@ -4,7 +4,11 @@
   "version": "1.4.0",
   "description": "디시인사이드 PC에서 목록과 본문을 나란히 읽고, 키워드로 글을 찾고, 원하는 테마와 보이스리플을 사용하세요.",
   "minimum_chrome_version": "126",
-  "permissions": ["storage", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "optional_host_permissions": [
+    "https://api.github.com/*",
+    "https://release-assets.githubusercontent.com/*"
+  ],
   "host_permissions": [
     "https://gall.dcinside.com/*",
     "https://www.dcinside.com/*",

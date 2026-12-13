@@ -55,6 +55,60 @@ html[data-dcr-theme] #top.dcwrap {
   }
 }
 
+/* Fixed nicknames use a label or a read-only field. Replies can be mounted
+   outside the main comment form after the page has loaded. */
+html[data-dcr-theme] #top.dcwrap :is(.view_comment,.comment_wrap,.cmt_write_box,.reply_box) {
+  .user_info_input, .user_info_input.id > label, .user_info_input input {
+    color:var(--text) !important; background-color:var(--paper) !important; border-color:var(--edge) !important;
+    border-radius:3px; box-sizing:border-box;
+  }
+  .user_info_input.id > label, .user_info_input input:not([type=hidden]) {
+    width:100% !important; max-width:100%; height:28px; line-height:26px;
+    -webkit-text-fill-color:var(--text) !important; opacity:1;
+  }
+  .user_info_input.id > label :is(span,em,strong) { color:inherit !important; background-color:transparent !important }
+  .user_info_input input::placeholder { -webkit-text-fill-color:var(--mute); color:var(--mute); opacity:1 }
+  .user_info_input input:autofill { -webkit-box-shadow:0 0 0 100px var(--paper) inset !important }
+  .user_info_input:focus-within { border-color:var(--accent) !important }
+}
+
+/* The main page places six account shortcuts in a list. Gallery pages
+   use inline links instead. Keep the site's links and OTP status sprite. */
+html[data-dcr-theme] #top.dcwrap .right_content {
+  :is(.login_wrap,.login_box) {
+    .user_info, .user_name, .user_option, .logout_boxbtn, .otp_box {
+      color:var(--text) !important; background-color:transparent !important; border-color:var(--edge) !important;
+    }
+    .user_info :is(a,span,em,b,strong), .user_option :is(a,span,button) { color:var(--text) !important }
+    .user_info :is(a:hover, a:hover span, .user_name strong), .user_option a:hover { color:var(--accent) !important }
+    .btn_inout.logout, .logout_boxbtn .btn_inout {
+      background:var(--surface) !important; border:1px solid var(--edge) !important;
+      color:var(--text) !important; font:500 12px/25px var(--font) !important; text-align:center;
+      box-sizing:border-box; border-radius:4px; text-shadow:none !important; box-shadow:none;
+    }
+    .btn_inout.logout:hover, .logout_boxbtn .btn_inout:hover {
+      border-color:var(--accent) !important; color:var(--accent) !important;
+    }
+  }
+  .login_wrap .user_option > span::before { background-color:var(--edge) !important }
+  .login_box .user_option span::before { color:var(--edge) !important }
+  .login_wrap .user_option li > span {
+    color:var(--text) !important; background:var(--surface) !important; border:1px solid var(--edge) !important;
+    border-radius:4px; text-shadow:none !important; font:500 12px/25px var(--font); letter-spacing:-.25px;
+  }
+  .login_wrap .user_option li > span :is(a,button,span,em,strong) {
+    background-color:transparent !important; color:inherit !important; text-shadow:none !important;
+  }
+  .login_wrap .user_option li > span:is(:hover,:focus-within) {
+    color:var(--accent) !important; background:var(--selected) !important; border-color:var(--accent) !important;
+  }
+}
+html[data-dcr-theme=dark] #top.dcwrap .right_content :is(.login_wrap,.login_box) {
+  .otp_box .icon_otp { filter:invert(.84) hue-rotate(180deg) }
+  .newarea .user_infogo { filter:brightness(2.2) }
+  .user_option .noti:not(.on) { filter:brightness(1.5) }
+}
+
 /* Gallery directories use separate templates for their rankings, the
    category grid and each grid cell's own page controls. */
 html[data-dcr-theme] {
