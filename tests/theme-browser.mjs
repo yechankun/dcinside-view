@@ -49,6 +49,11 @@ const actions = both => `
       <aside class="dc-ai-poll-tip">투표 안내</aside>
     </div>
   </div>`;
+// DC mixes block images and inline videos on the same page of floated stickers.
+const stickers = Array.from({ length: 24 }, (_, i) => {
+  const media = [5, 9, 13, 17, 21].includes(i) ? '<video muted playsinline></video>' : '<img alt="">';
+  return `<li class="list_li"><button class="img_dccon">${media}</button></li>`;
+}).join('');
 const picker = `
   <div class="cmt_cont_bottm"><div class="dccon_guidebox">
     <div class="pop_wrap" style="left:0"><div class="pop_content dcconlayer edit">
@@ -65,7 +70,7 @@ const picker = `
           </ul>
           <button class="btn_dccon_next"></button>
         </div></div>
-        <ul class="dccon_list">${'<li class="list_li"><button class="img_dccon"></button></li>'.repeat(6)}</ul>
+        <ul class="dccon_list">${stickers}</ul>
       </div>
     </div></div>
   </div></div>`;
@@ -154,8 +159,9 @@ try {
         .dccon_tab_btnbox,.tab_btnlist,.recent_li,.btn_dccon_prev,.btn_dccon_next {background:white!important}
         .dcconlayer.edit .tab_btnlist {box-sizing:border-box;width:639px;padding:0 39px}
         .tab_btnlist li {width:51px;height:50px}
-        .dccon_list li {float:left;margin-left:5px}
-        .img_dccon {width:100px;height:100px}
+        .dccon_list {margin:0;padding:0 5px 5px 2px;list-style:none}
+        .dccon_list li {float:left;margin:5px 0 0 5px}
+        .img_dccon,.img_dccon img {display:block;width:100px;height:100px;padding:0;border:0}
         .user_data_list,.user_data_list .bg_grey,.memo_sel .boxc {background:white;color:#333}
         .memo_sel {width:478px;color:#555}
         .memo_sel .intxt,.umome_wrap textarea {background:#3b3b3b;color:#333}
@@ -231,6 +237,18 @@ try {
       const items = [...el.querySelectorAll('.li_pack,.list_li')];
       return items.every(li => li.getBoundingClientRect().right <= right && li.offsetWidth > 0);
     }), 'Pack tabs and stickers should fit the toolbar');
+    for (const width of [410, 662]) {
+      await page.locator('.cmt_cont_bottm').evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+      const rows = await page.locator('.dccon_list > .list_li').evaluateAll(items => {
+        const counts = new Map();
+        for (const item of items) {
+          const { top } = item.getBoundingClientRect();
+          counts.set(top, (counts.get(top) || 0) + 1);
+        }
+        return [...counts.values()];
+      });
+      assert.deepEqual(rows, [6, 6, 6, 6], `Mixed stickers in ${writer} at ${width}px`);
+    }
     await panel.click('input[value=light]');
     await page.waitForSelector('html[data-dcr-theme=light]');
     assert.equal(await bg('.view_comment > .cmt_write_box .user_info_input.id'), light);

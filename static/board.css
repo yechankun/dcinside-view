@@ -112,6 +112,8 @@ html[data-dcr-theme] #top.dcwrap .cmt_write_box {
     }
     .dccon_list > .list_li { width:min(100px,calc(100% / 6 - 5px)) }
     .list_li .img_dccon, .img_dccon :is(img,video) { width:100%; height:auto; aspect-ratio:1; object-fit:contain }
+    /* Baseline space under inline videos makes the next row of floats skip columns. */
+    .img_dccon video { vertical-align:top }
     .dccon_list_btm { width:calc(100% - 5px); clear:both }
     .dccon_list_paging { max-width:100% }
     .dccon_list_paging :is(.page_num,.total_num) { color:var(--mute) !important }
