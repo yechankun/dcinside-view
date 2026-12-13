@@ -55,8 +55,9 @@ const stickers = Array.from({ length: 24 }, (_, i) => {
   return `<li class="list_li"><button class="img_dccon">${media}</button></li>`;
 }).join('');
 const picker = `
-  <div class="cmt_cont_bottm"><div class="dccon_guidebox">
-    <div class="pop_wrap" style="left:0"><div class="pop_content dcconlayer edit">
+  <div class="cmt_cont_bottm clear"><div class="dccon_guidebox">
+    <button type="button">디시콘</button>
+    <div class="pop_wrap" style="left:0;top:38px"><div class="pop_content dcconlayer edit">
       <div class="dccon_list_wrap">
         <div class="doublecon_wrap daewangcon">
           <span class="checkbox"><label>더블콘</label></span>
@@ -73,7 +74,7 @@ const picker = `
         <ul class="dccon_list">${stickers}</ul>
       </div>
     </div></div>
-  </div></div>`;
+  </div><div class="fr"><button class="repley_add" type="button">등록</button></div></div>`;
 const form = guest => `
   <section><header><div class="page_head"><div class="fl"><h2>갤러리</h2></div></div></header>
     <div id="write_wrap"><form id="write">
@@ -152,7 +153,10 @@ try {
         .user_info_input {width:140px;height:30px;border:1px solid #ccc}
         .user_info_input label,.user_info_input input {display:block;height:28px;padding:1px 7px}
         .cmt_cont_bottm {width:410px}
-        .dccon_guidebox {position:relative;width:250px}
+        .cmt_cont_bottm.clear::after {content:"";display:block;clear:both}
+        .cmt_cont_bottm > .fr {float:right}
+        .cmt_cont_bottm .repley_add {width:85px;height:31px}
+        .dccon_guidebox {position:relative;width:250px;float:left;height:31px}
         .dccon_guidebox .pop_wrap {position:absolute}
         .dcconlayer {width:638px}
         .doublecon_wrap label,.round_label em {color:#333}
@@ -237,8 +241,22 @@ try {
       const items = [...el.querySelectorAll('.li_pack,.list_li')];
       return items.every(li => li.getBoundingClientRect().right <= right && li.offsetWidth > 0);
     }), 'Pack tabs and stickers should fit the toolbar');
-    for (const width of [410, 662]) {
+    // The site's verification widget may arrive after the picker opens.
+    const popup = page.locator('.dccon_guidebox > .pop_wrap');
+    const submit = page.locator('.cmt_cont_bottm .repley_add');
+    const bottom = async locator => locator.evaluate(el => el.getBoundingClientRect().bottom);
+    assert.ok((await popup.boundingBox()).y >= await bottom(submit));
+    await submit.evaluate(button => {
+      const widget = document.createElement('div');
+      widget.className = 'test-verification';
+      widget.style.cssText = 'display:inline-block;width:300px;height:68px;margin-right:6px';
+      button.before(widget);
+    });
+    const verification = page.locator('.test-verification');
+    for (const width of [384, 410, 630, 662]) {
       await page.locator('.cmt_cont_bottm').evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+      assert.ok((await popup.boundingBox()).y >= Math.max(await bottom(verification), await bottom(submit)),
+        `The picker must clear verification and submit in ${writer} at ${width}px`);
       const rows = await page.locator('.dccon_list > .list_li').evaluateAll(items => {
         const counts = new Map();
         for (const item of items) {
@@ -249,6 +267,8 @@ try {
       });
       assert.deepEqual(rows, [6, 6, 6, 6], `Mixed stickers in ${writer} at ${width}px`);
     }
+    await verification.evaluate(el => el.remove());
+    assert.ok((await popup.boundingBox()).y - await bottom(submit) < 10, 'No leftover verification space');
     await panel.click('input[value=light]');
     await page.waitForSelector('html[data-dcr-theme=light]');
     assert.equal(await bg('.view_comment > .cmt_write_box .user_info_input.id'), light);

@@ -414,7 +414,13 @@ html[data-dcr-theme] {
   .dcr-entries > a[aria-current] { color:var(--accent) !important; background:var(--selected); box-shadow:inset 3px 0 var(--accent) }
   .dcr-entries strong { font:500 14px/1.52 var(--font); letter-spacing:-.25px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere }
   .dcr-entries em { color:var(--accent); font:600 12px var(--font) }
-  .dcr-entries small { color:var(--mute); font:400 12px var(--font); display:block; margin-top:6px; white-space:pre-wrap }
+  .dcr-entries small {
+    display:flex; align-items:baseline; gap:7px; margin-top:6px; white-space:nowrap;
+    color:var(--mute); font:400 12px/1.35 var(--font);
+  }
+  .dcr-entries small span { overflow:hidden; text-overflow:ellipsis }
+  .dcr-entries .dcr-author { color:var(--text) }
+  .dcr-entries .dcr-date { flex:none; font-variant-numeric:tabular-nums }
   .dcwrap .dcr-focus { gap:6px; height:30px; padding:0; margin-right:17px; color:var(--mute); font-size:12.5px }
   &[data-dcr-pane] {
     overflow:hidden !important;

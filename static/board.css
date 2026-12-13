@@ -74,12 +74,20 @@ html[data-dcr-theme] #top.dcwrap :is(.view_comment,.comment_wrap,.cmt_write_box,
   .user_info_input:focus-within { border-color:var(--accent) !important }
 }
 
-/* Anchor the picker to the whole comment toolbar so both page controls
-   fit in narrow reading panes. */
+/* DC sets top:38px before the verification widget loads. Follow the full
+   height of the toolbar, including any wrapped verification and submit row. */
 html[data-dcr-theme] #top.dcwrap .cmt_write_box {
-  .cmt_cont_bottm:has(.dcconlayer) { position:relative }
+  .cmt_cont_bottm:has(.dcconlayer) {
+    position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+    &::after { display:none }
+    > .fr {
+      display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end;
+      max-width:100%; margin-left:auto; row-gap:8px;
+    }
+  }
   .dccon_guidebox:has(> .pop_wrap > .dcconlayer) { position:static }
   .dccon_guidebox > .pop_wrap:has(> .dcconlayer) {
+    top:calc(100% + 7px) !important;
     width:min(640px,100%); box-sizing:border-box; border:1px solid var(--edge) !important;
     background:var(--paper) !important; box-shadow:0 4px 16px #0002;
   }

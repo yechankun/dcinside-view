@@ -14,11 +14,13 @@ const broken = [];
 context.on('page', page => page.on('pageerror', e => broken.push(e.message)));
 const base = 'https://gall.dcinside.com/mgallery/board/';
 const link = no => base + 'view/?id=tech&no=' + no;
-const row = (no, title, votes, views, replies, tag = '일반') =>
+const row = (no, title, votes, views, replies, tag = '일반',
+  writer = `<span class="nickname in"><em>글쓴이${no}</em></span>`) =>
   '<tr data-no="' + no + '"><td class="gall_num">' + no + '</td><td class="gall_subject">' + tag +
   '</td><td class="gall_tit"><a href="' + link(no) + '&page=2">' + title +
   '</a><a class="reply_numbox" href="' + link(no) + '&t=cv"><span class="reply_num">[' + replies +
-  ']</span></a></td><td class="gall_count">' + views + '</td><td class="gall_recommend">' + votes + '</td></tr>';
+  ']</span></a></td><td class="gall_writer ub-writer">' + writer + '</td><td class="gall_date">20:53</td>' +
+  '<td class="gall_count">' + views + '</td><td class="gall_recommend">' + votes + '</td></tr>';
 const navigation = '<header class="dcheader"><div class="dchead"><div class="area_links"></div></div></header>' +
   '<div class="gnb_bar"><nav class="gnb"><ul class="gnb_list">' +
   ['갤러리', '마이너갤', '미니갤', '인물갤', '갤로그'].map(label => '<li><a href="/">' + label + '</a></li>').join('') +
@@ -27,7 +29,9 @@ const board = '<main id="container" class="listwrap"><section class="left_conten
   '<div class="page_head"><div class="fl"><h2>테스트</h2></div></div><div class="issue_wrap"><div class="issuebox">갤러리 안내</div></div>' +
   '<div class="gall_listwrap"><table class="gall_list"><tbody>' +
   row(91, '공지사항', 100, 2000, 200, '공지') + '<tr id="survey"><td>설문</td></tr>' +
-  row(4, '키보드 질문', 1, 301, 2, '질문') + row(3, '사용기', 11, 107, 0) +
+  row(4, '키보드 질문', 1, 301, 2, '질문',
+    '<span class="nickname">ㅇㅇ</span><span class="ip">(192.0)</span><span class="memo">개인 메모</span>') +
+  row(3, '사용기', 11, 107, 0) +
   row(2, '스포 주의', 5, 95, 13) + row(1, '키보드 가이드', 9, '1,030', 4, '정보') +
   row(9, '사이트에서 숨긴 글', 300, 6000, 29).replace('<tr ', '<tr hidden ') +
   '</tbody></table></div></section><section class="right_content"><div class="login_box"></div></section></main>';
@@ -91,8 +95,10 @@ async function checkListRefresh() {
     await page.waitForSelector('.dcr-refresh:enabled');
   }
   await startRefresh();
+  const longName = '아주긴닉네임'.repeat(6);
   await finishRefresh(
-    row(1, '키보드 제목 수정', 5, 970, 12) + row(7, '키보드 새 글', 0, 2030, 1).replaceAll(base, '/mgallery/board/') +
+    row(1, '키보드 제목 수정', 5, 970, 12, '정보', '<span class="nickname"><em>새 이름</em></span>') +
+    row(7, '키보드 새 글', 0, 2030, 1, '일반', `<span class="nickname"><em>${longName}</em></span>`).replaceAll(base, '/mgallery/board/') +
     row(8, '스포 키보드', 15, 5500, 20) + row(9, '다른 글', 5, 6000, 1) +
     row(10, '키보드 숨김', 1, 55, 4).replace('<tr ', '<tr hidden ')
   );
@@ -102,6 +108,9 @@ async function checkListRefresh() {
     window.indexBefore === document.querySelector('.dcr-entries')));
   assert.equal(await draft.inputValue(), '그대로 남아야 하는 댓글');
   assert.deepEqual(await entries.locator('strong').allTextContents(), ['키보드 새 글 [1]', '키보드 제목 수정 [12]']);
+  assert.deepEqual(await entries.locator('.dcr-author').allTextContents(), [longName, '새 이름']);
+  assert.equal(await entries.locator('.dcr-author').first().getAttribute('title'), longName);
+  assert.ok(await entries.locator('small').first().evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.equal(await entries.locator('a[aria-current]').getAttribute('href'), link(1) + filters);
   assert.equal(await page.innerText('.dcr-position'), '2 / 2');
   const previous = await entries.innerHTML();
@@ -118,8 +127,10 @@ async function checkListRefresh() {
   await page.click('.dcr-prev');
   await ready(page, 7);
   await draft.fill('새 댓글');
-  await finishRefresh(row(11, '키보드 다음 글', 8, 92, 0));
+  await finishRefresh(row(11, '키보드 다음 글', 8, 92, 0, '일반', ''));
   assert.equal(await draft.inputValue(), '새 댓글');
+  assert.equal(await entries.locator('small').first().textContent(), '일반 · 20:53');
+  assert.equal(await entries.locator('[aria-current] .dcr-author').textContent(), longName);
   assert.match(await entries.locator('[aria-current]').innerText(), /키보드 새 글.*\n목록 밖/);
   await page.goBack({waitUntil:'commit'});
   await ready(page, 1);
@@ -305,6 +316,7 @@ try {
   assert.equal(list.url(), link(1));
   assert.deepEqual(await list.locator('.dcr-entries a').evaluateAll(items => items.map(a => a.href)), [link(1), link(4)]);
   assert.equal(await list.getAttribute('.dcr-entries [aria-current]', 'href'), link(1));
+  assert.deepEqual(await list.locator('.dcr-entries small').allTextContents(), ['정보 · 글쓴이1 · 20:53', '질문 · ㅇㅇ · 20:53']);
   await pane(list).locator('textarea').fill('쓰던 댓글');
   assert.equal(await list.locator('.dcr-context').count(), 1);
   assert.match(await list.innerText('.dcr-context b'), /관심글/);
@@ -346,6 +358,7 @@ try {
   assert.equal(await list.getAttribute('.dcr-entries [aria-current]', 'href'), link(4));
   await list.goBack({waitUntil: 'commit'});
   await ready(list, 1);
+  assert.equal(await list.locator('.dcr-entries [aria-current] .dcr-author').textContent(), '글쓴이1');
   await list.goForward({waitUntil: 'commit'});
   await ready(list, 4);
   assert.equal(await list.evaluate(() => window.oldTable === document.querySelector('tbody') &&

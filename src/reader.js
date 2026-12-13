@@ -1,7 +1,7 @@
 import { listContext, navigation, postAddress } from './reader-nav.js';
 import { postURL } from './reading.js';
 import { readingOrigins } from './shared.js';
-import { compactPost, element, icon, listURL, remember } from './layout.js';
+import { compactPost, element, icon, listURL, postAuthor, remember } from './layout.js';
 
 function galleryName() {
   const heading = document.querySelector('.page_head h2')?.cloneNode(true);
@@ -35,7 +35,8 @@ function directSource(article, context, fallback) {
   if (!fallback.length) return;
   const posts = fallback.slice(0, 100).map(compactPost);
   if (!posts.some(post => post.url === article.url)) {
-    posts.unshift({ title: article.title, url: article.url, subject: '읽는 중' });
+    posts.unshift({ title: article.title, url: article.url, subject: '읽는 중',
+      author: postAuthor(article.button.closest('.gallview_head')) });
     posts.length = Math.min(posts.length, 100);
   }
   const list = listURL(location.href);
@@ -73,7 +74,16 @@ function createIndex(source, choose, backToList) {
       const title = element('strong', post.title);
       if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
       const subject = post.outside ? '목록 밖' : post.subject === source.section?.category ? '' : post.subject;
-      link.append(title, element('small', [subject, post.date].filter(Boolean).join('   ·   ')));
+      link.append(title);
+      const meta = element('small');
+      for (const [kind, value] of [['subject', subject], ['author', post.author], ['date', post.date]]) {
+        if (!value) continue;
+        if (meta.childElementCount) meta.append(' · ');
+        const part = element('span', value, 'dcr-' + kind);
+        part.title = value;
+        meta.append(part);
+      }
+      if (meta.childElementCount) link.append(meta);
       link.onclick = event => {
         if (!ordinaryClick(event)) return;
         event.preventDefault();

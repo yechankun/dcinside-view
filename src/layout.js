@@ -195,9 +195,22 @@ export function remember(context) {
   chrome.runtime.sendMessage({ type: 'KEEP_LIST', context: { ...context, time: Date.now() } }).catch(() => {});
 }
 
+// The writer cell also hosts IPs, private memos and the user menu. Copy
+// only the displayed nickname, including the site's anonymous aliases.
+export function postAuthor(container) {
+  const writer = container?.querySelector('.gall_writer');
+  if (!writer) return '';
+  const nickname = writer.querySelector('.nickname em') || writer.querySelector('.nickname');
+  const label = nickname || writer.querySelector(':scope > b') || writer;
+  const text = [...label.childNodes].filter(node => node.nodeType === Node.TEXT_NODE)
+    .map(node => node.textContent).join('').trim();
+  return (text || writer.dataset.nick || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+}
+
 export function compactPost(post) {
   return { title: post.title.slice(0, 180), url: post.url, subject: post.subject.slice(0, 30),
-    replies: post.replies, date: post.row.querySelector('.gall_date')?.textContent.trim().slice(0, 18) || '' };
+    author: postAuthor(post.row), replies: post.replies,
+    date: post.row.querySelector('.gall_date')?.textContent.trim().slice(0, 18) || '' };
 }
 
 export function listURL(address) {
