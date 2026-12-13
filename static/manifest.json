@@ -19,6 +19,9 @@
     "https://edu.dcinside.com/*",
     "https://travel.dcinside.com/*",
     "https://hobby.dcinside.com/*",
+    "https://event.dcinside.com/*",
+    "https://mall.dcinside.com/*",
+    "https://dccon.dcinside.com/*",
     "https://upload.dcinside.com/*",
     "https://json2.dcinside.com/*",
     "https://msign.dcinside.com/*",
@@ -49,6 +52,12 @@
     "js": ["content.js"],
     "all_frames": true,
     "run_at": "document_idle"
+  }, {
+    "matches": ["https://event.dcinside.com/*", "https://mall.dcinside.com/*", "https://dccon.dcinside.com/*"],
+    "js": ["site.js"],
+    "css": ["site.css", "portals.css"],
+    "all_frames": true,
+    "run_at": "document_start"
   }],
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'" }
 }

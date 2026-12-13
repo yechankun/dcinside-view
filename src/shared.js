@@ -11,6 +11,12 @@ export const categories = new Map([
 export const readingOrigins = [
   'https://gall.dcinside.com', 'https://www.dcinside.com', 'https://search.dcinside.com', ...categories.keys(),
 ];
+// These pages use the common navigation and themes, never the post reader.
+export const portals = new Map([
+  ['https://event.dcinside.com', 'event'],
+  ['https://mall.dcinside.com', 'mall'],
+  ['https://dccon.dcinside.com', 'dccon'],
+]);
 
 // A post may be embedded by the reader, never by an unrelated site or ad.
 export function isReaderFrame() {

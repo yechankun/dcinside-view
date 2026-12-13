@@ -145,6 +145,7 @@ export function createPager(source, index, request) {
     retry = failed;
     if (entries.lastElementChild !== more) entries.append(more);
     previousTop = entries.scrollTop;
+    if (!busy && previousTop <= 1 && starts.size) current = starts.keys().next().value;
     sync();
   }
   update(false);

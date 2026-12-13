@@ -111,6 +111,126 @@ async function checkFirstPaint(enabled) {
   await page.close();
 }
 
+async function pull(page, area) {
+  await area.evaluate(el => {
+    const scroll = el.matches('.dcr-entries') ? el : document.scrollingElement;
+    scroll.scrollTop = 0;
+  });
+  const rect = await area.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + Math.min(60, rect.height / 2));
+  await page.mouse.wheel(0, -125);
+}
+
+async function checkPull() {
+  const page = await context.newPage();
+  const address = base + 'lists/?id=tech&exception_mode=recommend&search_head=10&s_keyword=test&page=';
+  const thumb = 'https://dccdn11.dcinside.co.kr/viewimage.php?id=demo';
+  const requests = [];
+  await page.route(thumb, route => route.fulfill({ contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="240"><rect width="120" height="240"/></svg>' }));
+  const item = n => row(n, '키보드 사진 ' + n, 1, 300 - n, 3, '정보')
+    .replace('>키보드 사진', '><div class="thumimg"><img src="' + thumb + '"></div>키보드 사진');
+  const wait = Promise.withResolvers();
+  await page.route(base + 'lists/**', async route => {
+    const url = route.request().url();
+    requests.push(url);
+    const n = Number(new URL(url).searchParams.get('page'));
+    if (requests.length === 2) await wait.promise;
+    if (requests.length === 4) return route.fulfill({ status:503, body:'' });
+    const rows = Array.from({ length:21 }, (_, i) => item((n - 1) * 20 + i + 1)).join('');
+    await route.fulfill({ contentType:'text/html; charset=utf-8', body:
+      '<!doctype html><style>.thumimg{position:absolute;left:0;top:0;width:53px;height:28px}.thumimg img{width:53px}</style>' +
+      '<div class="dcwrap" id="top">' + navigation + '<main id="container" class="listwrap"><section class="left_content">' +
+      '<div class="gall_listwrap"><table class="gall_list"><tbody>' + (requests.length >= 5 ? item(0) : '') + rows +
+      '</tbody></table></div><div class="bottom_paging_box"><em>' + n + '</em><a href="' + address + '5">끝</a></div></section></main></div>' });
+  });
+  await page.goto(address + 3);
+  const table = page.locator('table.gall_list');
+  const first = page.locator('tr[data-no="41"]');
+  await page.waitForSelector('.dcr-list-refresh');
+  await page.fill('.dcr-search input', '키보드');
+  await page.selectOption('[data-dcr-tools] select', 'views');
+  const verifyImage = async (root, image, text) => {
+    const picture = root.locator(image);
+    await picture.waitFor();
+    assert.ok(await picture.evaluate(img => img.naturalWidth && getComputedStyle(img).objectFit === 'cover'));
+    const rect = await picture.boundingBox();
+    for (const selector of text) assert.ok((await root.locator(selector).boundingBox()).x > rect.x + rect.width);
+  };
+  await verifyImage(first, '.thumimg img', ['.gall_tit', '.gall_writer']);
+  await first.evaluate(n => { window.oldRow = n; });
+  const oldY = (await first.boundingBox()).y;
+  await pull(page, table);
+  await page.waitForSelector('.dcr-list-refresh:disabled');
+  await page.mouse.wheel(0, -120);
+  wait.resolve();
+  await page.waitForSelector('tr[data-no="21"]');
+  assert.ok(await first.evaluate(n => n === window.oldRow));
+  assert.equal(await table.locator('tr').count(), 41);
+  assert.equal(page.url(), address + 3);
+  assert.equal(await page.inputValue('.dcr-search input'), '키보드');
+  assert.equal(await page.inputValue('[data-dcr-tools] select'), 'views');
+  const shift = (await first.boundingBox()).y - oldY;
+  assert.ok(shift > 0 && shift <= 2 * (await first.boundingBox()).height + 2, 'Reveal a couple of rows, not a whole page');
+  await verifyImage(table.locator('tr').first(), '.thumimg img', ['.gall_tit', '.gall_writer']);
+  await first.locator('.gall_tit a:first-child').click();
+  await ready(page, 41);
+  await pane(page).locator('textarea').fill('목록 위로 이동 중');
+  const entries = page.locator('.dcr-entries');
+  const active = entries.locator('[aria-current]');
+  await active.evaluate(n => { window.oldLink = n; });
+  await pull(page, entries);
+  await entries.locator('a').nth(60).waitFor();
+  assert.equal(await page.inputValue('.dcr-pager input'), '1');
+  assert.equal(await entries.locator('a').count(), 61);
+  assert.equal(await entries.locator('a').first().getAttribute('href'), link(1) + '&exception_mode=recommend&search_head=10');
+  await verifyImage(active, '.dcr-thumbnail', ['strong', 'small']);
+  await page.waitForTimeout(950);
+  await pull(page, entries);
+  await page.getByText('페이지를 불러오지 못했습니다.', { exact:false }).waitFor();
+  assert.equal(await entries.locator('a').count(), 61);
+  await page.emulateMedia({ reducedMotion:'reduce' });
+  await page.waitForTimeout(950);
+  await pull(page, entries);
+  const newest = entries.locator('a').first();
+  await page.waitForFunction(() => document.querySelector('.dcr-entries a')?.href.includes('no=0&'));
+  assert.equal(await newest.evaluate(n => n.getAnimations().length), 0);
+  assert.equal(await entries.locator('a').count(), 62);
+  assert.equal(await entries.evaluate(n => n.scrollTop), 0);
+  assert.ok(await active.evaluate(n => n === window.oldLink));
+  assert.deepEqual(requests, [3, 2, 1, 1, 1].map(n => address + n));
+  assert.equal(await pane(page).locator('textarea').inputValue(), '목록 위로 이동 중');
+  await page.close();
+}
+
+async function checkSearchPull() {
+  const page = await context.newPage();
+  const query = 'https://search.dcinside.com/post/';
+  const path = 'q/test?sort=latest';
+  const requests = [];
+  await page.route(query + '**', route => {
+    const url = route.request().url();
+    requests.push(url);
+    const n = Number(url.match(/\/p\/(\d+)\//)?.[1] || 1);
+    return route.fulfill({ contentType:'text/html; charset=utf-8', body:
+      '<!doctype html><div class="dcwrap" id="top">' + navigation +
+      '<main id="container"><ul class="sch_result_list"><li><a class="tit_txt" href="' + link(n) +
+      '">검색 ' + n + '</a><p class="link_dsc_txt">요약</p></li></ul></main></div>' });
+  });
+  await page.goto(query + 'p/3/' + path);
+  await page.waitForSelector('[data-dcr-tools]');
+  await pull(page, page.locator('.sch_result_list'));
+  await page.locator('.sch_result_list li').nth(1).waitFor();
+  await page.locator('.sch_result_list a.tit_txt').first().click();
+  await ready(page, 2);
+  await pull(page, page.locator('.dcr-entries'));
+  await page.locator('.dcr-entries a').nth(2).waitFor();
+  assert.deepEqual(await page.locator('.dcr-entries strong').allTextContents(), ['검색 1', '검색 2', '검색 3']);
+  assert.equal(await page.inputValue('.dcr-pager input'), '1');
+  assert.deepEqual(requests, ['p/3/', 'p/2/', ''].map(p => query + p + path));
+  await page.close();
+}
+
 async function checkRealtimeBest() {
   const page = await context.newPage();
   const home = 'https://www.dcinside.com/';
@@ -150,13 +270,17 @@ async function checkRealtimeBest() {
   assert.equal(await links.nth(20).getAttribute('href'), best(300));
   assert.equal(await links.nth(20).locator('small').textContent(), '갤러리 · 12:24');
   assert.equal(await links.nth(20).locator('strong').textContent(), '새 글 0 [1]');
+  await pull(page, entries);
+  await links.nth(51).waitFor();
+  assert.equal(await links.first().getAttribute('href'), best(100));
+  assert.equal(await page.inputValue('.dcr-pager input'), '1');
   await page.fill('.dcr-pager input', '5');
   await page.press('.dcr-pager input', 'Enter');
   await page.waitForSelector('.dcr-entries a[href$="no=500"]');
   assert.ok(await page.isDisabled('.dcr-page-next'));
   await page.click('.dcr-refresh');
   await page.waitForSelector('.dcr-refresh:enabled');
-  assert.deepEqual(requests, [3, 5, 5].map(n => [n, '10', 'tech', 'XMLHttpRequest']));
+  assert.deepEqual(requests, [3, 1, 5, 5].map(n => [n, '10', 'tech', 'XMLHttpRequest']));
   assert.equal(await pane(page).locator('textarea').inputValue(), '실베 댓글 작성 중');
   assert.equal(await page.getAttribute('.dcr-back', 'href'), home);
   await links.nth(1).click();
@@ -340,7 +464,11 @@ async function checkCategories() {
     const titles = page.locator('.dcr-entries strong');
     assert.deepEqual(await titles.allTextContents(), ['사진 1', '글 2']);
     assert.deepEqual(await page.locator('.dcr-entries small').allTextContents(), ['갤러리 · 16:00', '갤']);
-    await page.click('.dcr-load-more');
+    if (name === '게임') {
+      await page.click('.dcr-page-next');
+      await page.locator('.dcr-page-next:disabled').waitFor();
+      await pull(page, page.locator('.dcr-entries'));
+    } else await page.click('.dcr-load-more');
     await titles.nth(3).waitFor();
     assert.deepEqual(await titles.allTextContents(), ['사진 1', '글 2', '사진 3', '글 4']);
     await titles.nth(3).click();
@@ -686,6 +814,8 @@ try {
   await checkListRefresh();
   await checkBoardRefresh();
   await checkPagination();
+  await checkPull();
+  await checkSearchPull();
   await checkRealtimeBest();
   await checkCategories();
   for (const page of [results, home]) {

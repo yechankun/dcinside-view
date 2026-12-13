@@ -1,6 +1,6 @@
 import { compactPost } from './layout.js';
 import { pageNumber, readPages } from './reader-pages.js';
-import { matches, ordered, postURL, rulesFor } from './reading.js';
+import { matches, ordered, postURL, rulesFor, thumbnailURL } from './reading.js';
 import { categories } from './shared.js';
 
 function address(link, base) {
@@ -52,6 +52,7 @@ function realtimePage(data, requested) {
     if (!/^\d+$/.test(item?.no) || typeof item.subject !== 'string' || !item.subject.trim()) continue;
     posts.push({
       url: 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + item.no,
+      thumbnail: thumbnailURL(item.thumb, 'https://www.dcinside.com/'),
       title: item.subject.trim().slice(0, 180), subject: String(item.gall_name || '').slice(0, 64),
       date: String(item.conv_copy_date || '').slice(0, 18),
       replies: Number(String(item.total_comment || '').replace(/\D/g, '')) || 0,
@@ -114,6 +115,7 @@ function feedPosts(feed, base) {
     const title = text('.tit > span, .th-tit, .tit_txt') || anchor.innerText.trim().split('\n')[0];
     if (!title) continue;
     items.set(url, { title: title.slice(0, 180), url, subject: text('.m-gall'), date: text('.m-time'),
+      thumbnail: thumbnailURL(anchor.querySelector('img')?.getAttribute('src'), base || location.href),
       replies: Number(text('.cmt').replace(/\D/g, '')) || 0 });
     if (items.size === 100) break;
   }
@@ -128,6 +130,8 @@ export function selectPosts(posts, { scope = 'all', query = '', sort, fold, show
   const excluded = posts.filter(post => post.excluded && !post.notice).length;
   const available = posts.filter(post => post.notice ? !collapsed : !post.excluded || showExcluded);
   const sorted = ordered(posts.filter(post => !post.notice), sort);
+  // Counter sorting stays local to each page when earlier pages are prepended.
+  if (sort && sort !== 'default' && sorted[0]?.page) sorted.sort((a, b) => a.page - b.page);
   const wanted = new Set(available.filter(post => matches(post, scope, query)));
   let i = 0;
   const visible = posts.map(post => post.notice ? post : sorted[i++]).filter(post => wanted.has(post));

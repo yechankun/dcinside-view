@@ -1,8 +1,9 @@
 import { listContext, navigation, postAddress } from './reader-nav.js';
-import { postURL } from './reading.js';
+import { postURL, thumbnailURL } from './reading.js';
 import { readingOrigins } from './shared.js';
 import { compactPost, element, icon, listURL, postAuthor, remember } from './layout.js';
-import { createPager, pageURL, readPages } from './reader-pages.js';
+import { createPager, pageNumber, pageURL, readPages } from './reader-pages.js';
+import { beforeInsert, onPull } from './list-scroll.js';
 
 function galleryName() {
   const heading = document.querySelector('.page_head h2')?.cloneNode(true);
@@ -63,12 +64,22 @@ function createIndex(source, choose, backToList) {
   const links = new Map();
   const starts = new Map();
   let active;
-  function append(posts, selected) {
+  function append(posts, selected, before = null) {
     const rows = document.createDocumentFragment();
     for (const post of posts) {
       const link = element('a');
       link.href = postAddress(source, post.url, post.page);
       if (post.page && !post.outside && !starts.has(post.page)) starts.set(post.page, link);
+      const thumbnail = thumbnailURL(post.thumbnail);
+      if (thumbnail) {
+        const image = element('img', '', 'dcr-thumbnail');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.onerror = () => image.remove();
+        image.src = thumbnail;
+        link.append(image);
+      }
       const title = element('strong', post.title);
       if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
       const subject = post.outside ? '목록 밖' : post.subject === source.section?.category ? '' : post.subject;
@@ -94,11 +105,34 @@ function createIndex(source, choose, backToList) {
       links.set(post.url, link);
       rows.append(link);
     }
-    entries.append(rows);
+    entries.insertBefore(rows, before);
+  }
+  function prepend(posts, selected, previous) {
+    const first = source.posts.find(post => !post.notice && !post.outside);
+    const anchor = links.get(first?.url);
+    const reveal = beforeInsert(entries, anchor, previous);
+    // Keep the active link and existing rows mounted. A post marked "outside"
+    // may have reappeared in the page we just loaded.
+    const returning = posts.find(post => links.has(post.url));
+    if (returning) links.get(returning.url).remove();
+    const at = first ? source.posts.indexOf(first) : source.posts.findIndex(post => post.outside);
+    if (previous) for (const post of source.posts) {
+      if (!post.notice || post.outside) break;
+      post.page = posts[0].page;
+      links.get(post.url).href = postAddress(source, post.url, post.page);
+    }
+    source.posts.splice(at < 0 ? source.posts.length : at, 0, ...posts);
+    if (returning) source.posts = source.posts.filter(post => !post.outside);
+    append(posts, selected, anchor || entries.querySelector('a[aria-current], .dcr-load-more'));
+    starts.clear();
+    for (const post of source.posts) {
+      if (post.page && !post.outside && !starts.has(post.page)) starts.set(post.page, links.get(post.url));
+    }
+    reveal(posts.map(post => links.get(post.url)));
   }
   function populate(selected, reset = false) {
     const offset = reset ? 0 : entries.scrollTop;
-    const anchor = offset && [...links].find(([, a]) => a.offsetTop + a.offsetHeight > offset);
+    const anchor = offset && [...links].find(([, a]) => a.offsetTop <= offset && a.offsetTop + a.offsetHeight > offset);
     const delta = anchor ? offset - anchor[1].offsetTop : 0;
     links.clear();
     starts.clear();
@@ -112,7 +146,7 @@ function createIndex(source, choose, backToList) {
   document.body.append(index);
   entries.scrollTop = source.offset || 0;
   return {
-    element: index, entries, back, starts, populate, append,
+    element: index, entries, back, starts, populate, append, prepend,
     select(url) {
       const next = links.get(url);
       if (!next || next === active) return;
@@ -243,7 +277,7 @@ export function createReader(loadPosts, notify) {
       if (current && !posts.includes(current)) posts[99] = current;
     }
     remember({ ...source, list, posts, to: current ? to : list,
-      pages: source.pages && { ...source.pages, page }, offset: Math.max(0, index.entries.scrollTop - start) });
+      pages: source.pages && { page, last:source.pages.last }, offset: Math.max(0, index.entries.scrollTop - start) });
   }
 
   async function loadList(mode, page) {
@@ -256,7 +290,9 @@ export function createReader(loadPosts, notify) {
     let retry = false;
     try {
       const list = page ? pageURL(source.list, page) : source.list;
-      const slide = mode !== 'refresh' && source.slides?.[page - 1];
+      const first = source.pages?.first ?? source.pages?.page;
+      const previous = mode === 'prepend' && page < first;
+      const slide = (previous || mode === 'append' || mode === 'jump') && source.slides?.[page - 1];
       const result = slide ? { posts: slide, pages: source.pages } :
         await loadPosts({ ...source, list, requestedPage: page }, controller.signal);
       if (controller.signal.aborted) return;
@@ -264,7 +300,12 @@ export function createReader(loadPosts, notify) {
       const current = source.posts.find(post => post.url === selected);
       const fresh = uniquePosts(result.posts);
       if (page) for (const post of fresh) post.page = page;
-      if (mode === 'append') {
+      if (mode === 'prepend') {
+        const seen = new Set(source.posts.filter(post => !post.outside).map(post => post.url));
+        const added = fresh.filter(post => !seen.has(post.url));
+        if (added.length) index.prepend(added, selected, previous);
+        else notify(previous ? '이 페이지에 새로 표시할 글이 없습니다.' : '새 글이 없습니다.');
+      } else if (mode === 'append') {
         // The same notice or an article displaced by a new post can appear
         // on consecutive pages. Keep the first occurrence and its DOM node.
         const kept = source.posts.filter(post => !post.outside);
@@ -291,8 +332,9 @@ export function createReader(loadPosts, notify) {
         index.populate(selected, mode === 'jump');
       }
       if (page) {
-        const end = mode === 'refresh' ? source.pages.page : page;
-        source.pages = { page: end, last: Math.max(end, result.pages?.last || page) };
+        const end = mode === 'refresh' || mode === 'prepend' ? source.pages.page : page;
+        source.pages = { first:mode === 'jump' || previous ? page : first, page:end,
+          last:Math.max(end, result.pages?.last || source.pages.last) };
       }
       nav.select(selected);
       if (mode !== 'append') saveList(selected);
@@ -371,6 +413,10 @@ export function createReader(loadPosts, notify) {
       source = next;
       source.posts = uniquePosts(source.posts);
       if (!source.feed) source.pages ??= readPages(document, source.list);
+      if (!source.pages && pageNumber(source.list) > 1) {
+        const page = pageNumber(source.list);
+        source.pages = { page, last:page };
+      }
       if (source.pages) {
         for (const post of source.posts) post.page ??= source.pages.page;
       }
@@ -384,6 +430,10 @@ export function createReader(loadPosts, notify) {
         else scrollToComments();
       }, () => loadList('refresh', pager?.visible()));
       if (source.pages) pager = createPager(source, index, loadList);
+      onPull(index.entries, index.entries, () => {
+        const first = source.pages?.first ?? source.pages?.page;
+        loadList('prepend', first && Math.max(1, first - 1));
+      });
     }
     select(url, comments, push);
     return true;

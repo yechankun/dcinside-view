@@ -1,8 +1,8 @@
-import { postURL } from './reading.js';
+import { postURL, thumbnailURL } from './reading.js';
 
 // Build only the small set of elements needed for a gallery row. Never
 // transplant the fetched DOM, its event attributes, forms or scripts.
-const tags = new Set(['tr', 'td', 'div', 'span', 'em', 'strong', 'b', 'i', 'a', 'img', 'br', 'mark']);
+const tags = new Set(['tr', 'td', 'li', 'p', 'div', 'span', 'em', 'strong', 'b', 'i', 'a', 'img', 'br', 'mark']);
 const attributes = ['class', 'title', 'data-no', 'data-type', 'data-nick', 'data-uid', 'data-ip', 'data-loc'];
 
 function copyNode(node, post, list) {
@@ -28,13 +28,12 @@ function copyNode(node, post, list) {
     }
   }
   if (node.localName === 'img') {
-    const src = URL.parse(node.getAttribute('src'), list);
-    if (!src || src.protocol !== 'https:' || src.username || src.password ||
-        !/(^|\.)dcinside\.(com|co\.kr)$/.test(src.hostname)) return;
+    const src = thumbnailURL(node.getAttribute('src'), list);
+    if (!src) return;
     copy.alt = node.alt;
     if (node.width) copy.width = node.width;
     if (node.height) copy.height = node.height;
-    copy.src = src.href;
+    copy.src = src;
   }
   for (const child of node.childNodes) {
     const part = copyNode(child, post, list);
@@ -45,13 +44,14 @@ function copyNode(node, post, list) {
 
 export function galleryRows(posts, list) {
   const url = new URL(list);
+  const search = url.hostname === 'search.dcinside.com';
   const rows = new Map();
   for (const post of posts) {
     const address = new URL(post.url);
-    if (address.searchParams.get('id') !== url.searchParams.get('id') ||
-        address.pathname !== url.pathname.replace(/lists\/?$/, 'view/') || rows.has(post.url)) continue;
+    if (rows.has(post.url) || (!search && (address.searchParams.get('id') !== url.searchParams.get('id') ||
+        address.pathname !== url.pathname.replace(/lists\/?$/, 'view/')))) continue;
     const row = copyNode(post.row, post, list);
-    if (row?.querySelector('.gall_tit a[href]:not(.reply_numbox)')) rows.set(post.url, row);
+    if (row?.querySelector(search ? 'a.tit_txt[href]' : '.gall_tit a[href]:not(.reply_numbox)')) rows.set(post.url, row);
   }
   if (!rows.size) throw new Error('Missing gallery rows');
   return rows;

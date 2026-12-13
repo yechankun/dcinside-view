@@ -24,6 +24,14 @@ export function postURL(href) {
   } catch { return null; }
 }
 
+// Thumbnail URLs can come from a detached page, the home feed, or tab history.
+export function thumbnailURL(value, base) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048) return;
+  const url = URL.parse(value, base);
+  if (url?.protocol === 'https:' && !url.username && !url.password &&
+      /(^|\.)dcinside\.(com|co\.kr)$/.test(url.hostname)) return url.href;
+}
+
 export function editSaved(saved, request) {
   const url = postURL(request.url);
   if (!url) throw new Error('디시인사이드 게시글만 저장할 수 있습니다.');

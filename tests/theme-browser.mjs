@@ -28,7 +28,15 @@ const home = `
       <div class="new_magll_box">신설 갤러리</div><div class="up_mgall_box">승격</div>
     </div>
     <div class="mini_list_wrap"><div class="hot_mini_box"><div class="hot_minigall">순위</div></div></div>
-    <div class="allandrank"><button class="btn_lightpurple_round">갤러리 전체보기</button></div>
+    <div class="allandrank"><button class="btn_lightpurple_round">갤러리 전체보기</button>
+      <div class="pop_wrap" id="dgn_popup">
+        <div class="allgall_search"><div class="inner_search"><input class="in_keyword" placeholder="갤러리 검색"></div></div>
+        <div class="allgall_sch_cont"><div class="key_search_area"><ul>
+          <li class="on"><a>ㄱ</a></li><li><a>A-Z</a></li>
+        </ul></div><div class="right_cont"><div class="result_box"></div></div></div>
+      </div>
+      <div class="all_ranklist"><div class="box_bottom rank_more">11위 - 20위</div></div>
+    </div>
   </section>
   <article class="category_listwrap"><div class="mini_new"><span class="tit">신설</span></div>
     <div class="section_cate"><div class="btn_box under_paging"><span class="page_num">1/8</span></div></div>
@@ -160,6 +168,96 @@ const authorMenu = `
     <div class="textarea_box"><textarea class="intxt"></textarea></div>
     <ul class="memo_list"><li><span class="mone" style="color:#209060">기록</span></li></ul>
   </div></div>`;
+async function checkPortals(page, panel) {
+  const shell = (name, children) => `<!doctype html><meta charset="utf-8"><style>
+    body, ul { margin:0; padding:0 }
+    .gnb_depth2_box { position:absolute; background:white; top:45px }
+    .event_cont { float:left; width:540px }
+    .div_package { float:left; width:160px }
+    .select_box { padding:0 19px 0 8px }
+    .select_area { line-height:27px }
+    .btn_report { position:absolute; top:100% }
+  </style><div id="top" class="dcwrap">
+    <header class="dcheader"><div class="gnb_depth2_box"><a href="/?id=event_winner">당첨자 발표</a></div></header>
+    <main id="container" class="${name}">${children}</main>
+  </div>`;
+  const event = shell('event', `<div class="event_top"><section>
+    <article><div class="clear"><div class="win_listbox">당첨자 발표</div></div></article>
+    <article><div class="event_box card_list"><div class="event_list">
+      <div class="event_cont"><div class="inner">배너 1</div><dl class="event_info">진행 행사</dl></div>
+      <div class="event_cont"><div class="inner">배너 2</div><dl class="event_info">종료 행사</dl>
+      <div class="evtbnt_box"><a class="btn_eventend">종료</a><a class="btn_wingo">당첨자 보기</a></div></div>
+    </div></div></article></section></div>
+    <div class="event_viewimg" style="width:300px">
+      <img usemap="#poster" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='800'/%3E">
+      <map name="poster"><area shape="rect" coords="80,700,520,780" href="/participate"></map>
+    </div>`);
+  const catalog = shell('dccon', `<div class="clear">
+    <section id="left_cont_wrap"><ul class="dccon_menu"><li><a>내 디시콘</a>
+      <ul class="dccon_depth2"><li><a href="/my">사용 내역</a></li></ul></li></ul></section>
+    <section id="right_cont_wrap"><div class="rcont_top"><div class="bind"><div class="option_sort">
+      <div class="select_box"><div class="select_area">디시콘명</div></div>
+      <div class="dccon_search"><input class="in_keyword"></div></div></div></div>
+      <ul class="dccon_shop_list">${'<li class="div_package"><a class="link_product">디시콘</a></li>'.repeat(10)}</ul>
+      <div class="ofc_dcconlist"><dl><dt style="min-height:20px">공식 디시콘</dt>
+        <dd class="div_package"><a class="link_product"><img alt="" width="625" height="100"></a></dd>
+      </dl></div>
+    </section></div>
+    <div class="pop_wrap" id="package_detail" hidden><div class="dccon_popinfo">
+      <div class="dccon_list_wrap"><div class="dccon_list_box">목록</div><button class="btn_report">신고</button></div>
+      <div class="dccon_infobox">안내</div></div></div>`) +
+    '<style>.dcfoot .info_policy { width:1050px }</style><footer class="dcfoot"><div class="info_policy">이용약관</div></footer>';
+  const frame = src => `<!doctype html><iframe class="mainContents" style="min-width:1180px" src="${src}"></iframe>`;
+  await page.route('https://event.dcinside.com/**', route => route.fulfill({ contentType:'text/html', body:event }));
+  await page.route('https://dccon.dcinside.com/**', route => route.fulfill({ contentType:'text/html', body:catalog }));
+  await page.route('https://mall.dcinside.com/**', route => route.fulfill({ contentType:'text/html',
+    body:frame(route.request().url().endsWith('/inner') ? 'https://dccon.dcinside.com/' : '/inner') }));
+
+  await page.goto('https://event.dcinside.com/');
+  await page.waitForSelector('area[coords="40,350,260,390"]', { state:'attached' });
+  await page.locator('.event_viewimg').evaluate(el => { el.style.width = '450px'; });
+  await page.waitForSelector('area[coords="60,525,390,585"]', { state:'attached' });
+  const tabs = page.locator('.dcr-event-tabs button');
+  await tabs.nth(1).click();
+  assert.deepEqual(await page.locator('.event_cont:visible .inner').allTextContents(), ['배너 1']);
+  assert.ok(await page.locator('.gnb_depth2_box').isHidden());
+  await tabs.nth(2).click();
+  assert.deepEqual(await page.locator('.event_cont:visible .inner').allTextContents(), ['배너 2']);
+  const [item, winners] = await Promise.all(['.event_cont:visible', '.win_listbox'].map(s => page.locator(s).boundingBox()));
+  assert.ok(item.x + item.width < winners.x);
+  await panel.click('#enabled');
+  await page.waitForSelector('html:not([data-dcr-theme])');
+  assert.equal(await page.locator('.event_cont:visible').count(), 2);
+  assert.equal(await tabs.count(), 0);
+  assert.equal(await page.locator('area').getAttribute('coords'), '80,700,520,780');
+  await panel.click('#enabled');
+  await page.waitForSelector('.dcr-event-tabs');
+
+  await page.goto('https://mall.dcinside.com/?from=A08');
+  const shop = page.frameLocator('iframe').frameLocator('iframe');
+  await shop.locator('html[data-dcr-theme=dark] summary').click();
+  assert.ok(await shop.locator('details .dccon_depth2 a').isVisible());
+  await page.keyboard.press('Escape');
+  assert.equal(await shop.locator('details[open], [data-dcr-tools], [data-dcr-pane-shell]').count(), 0);
+  const columns = () => shop.locator('.dccon_shop_list').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  assert.equal(await columns(), 5);
+  await panel.click('input[value=light]');
+  await shop.locator('html[data-dcr-theme=light]').waitFor();
+  await page.setViewportSize({ width:430, height:760 });
+  assert.equal(await columns(), 2);
+  assert.equal(await shop.locator('html').evaluate(el => el.scrollWidth), 430);
+  assert.ok((await shop.locator('.ofc_dcconlist img').boundingBox()).width < 430);
+  assert.ok((await shop.locator('.select_area').boundingBox()).height <= 32);
+  await shop.locator('#package_detail').evaluate(el => { el.hidden = false; });
+  const [modal, report, info] = await Promise.all(['#package_detail', '.btn_report', '.dccon_infobox'].map(s => shop.locator(s).boundingBox()));
+  assert.ok(modal.x >= 0 && modal.x + modal.width <= 430 && report.y + report.height <= info.y);
+  await panel.click('#enabled');
+  await shop.locator('html:not([data-dcr-theme])').waitFor();
+  assert.ok(await shop.locator('.dccon_menu .dccon_depth2 a').isVisible());
+  assert.equal(await shop.locator('.dcr-portal-head, .dccon_search input[placeholder]').count(), 0);
+  assert.ok((await page.locator('iframe').boundingBox()).width >= 1180);
+}
+
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   await context.route(/^https?:\/\//, route => {
@@ -176,6 +274,7 @@ try {
         .mini_list_wrap,.hot_mini_box,.hot_minigall,.allandrank,.under_paging,.btn_recommend_box,
         .note-toolbar,.note-editable,.note-statusbar,.note-dropdown-menu {background:white!important}
         .mini_new .tit {background:#beb0d1;color:white}
+        .all_ranklist,.key_search_area a,.allgall_search input {background:white!important;color:#29367c}
         .mandudel .user_option li > span,.user_info_input.id label,.user_info_input input[readonly] {background:#f3f3f3;color:#999}
         .user_info_input {width:140px;height:30px;border:1px solid #ccc}
         .user_info_input label,.user_info_input input {display:block;height:28px;padding:1px 7px}
@@ -238,6 +337,11 @@ try {
       assert.equal(await bg(sel), dark, path + ' ' + sel);
     }
     assert.equal(await bg('.under_paging'), surface);
+    assert.equal(await bg('.all_ranklist'), dark);
+    assert.equal(await bg('.allgall_search input'), surface);
+    assert.equal(await bg('.key_search_area li:not(.on) a'), surface);
+    assert.equal(await bg('.key_search_area li.on a'), 'rgb(34, 45, 66)');
+    assert.equal(await bg('.rank_more'), surface);
     assert.equal(await bg('.mini_new .tit'), 'rgb(34, 45, 66)');
     assert.equal(await bg('.btn_lightpurple_round'), 'rgb(34, 45, 66)');
     assert.equal(await bg('.btn_inout.logout'), surface);
@@ -473,8 +577,9 @@ try {
     await panel.click('input[value=dark]');
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
+  await checkPortals(page, panel);
   assert.deepEqual(errors, []);
-  console.log('Gallery directories, post actions, nicknames, sticker pickers, image comments, user memos, writing, editing and theme restoration passed');
+  console.log('Gallery directories, post actions, nicknames, sticker pickers, image comments, user memos, writing, editing, events, nested mall frames and theme restoration passed');
 } finally {
   await context.close();
 }

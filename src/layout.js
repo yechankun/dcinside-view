@@ -1,4 +1,4 @@
-import { postURL } from './reading.js';
+import { postURL, thumbnailURL } from './reading.js';
 import { categories } from './shared.js';
 
 const glyphs = {
@@ -189,11 +189,121 @@ function categoryMenu(root, undo) {
   undo.push(() => nav.remove());
 }
 
+// Posters use fixed pixel coordinates for the participation links. Resizing
+// the image does not resize its HTML map in Chrome.
+function fitEventLinks(main, undo) {
+  for (const poster of main.querySelectorAll('.event_viewimg img[usemap^="#"]')) {
+    const name = poster.getAttribute('usemap').slice(1);
+    const map = [...main.querySelectorAll('map')].find(el => el.name === name || el.id === name);
+    if (!name || !map) continue;
+    const areas = [...map.querySelectorAll('area[coords]')].map(area => ({
+      area, original:area.coords, points:area.coords.trim().split(/[\s,]+/).map(Number),
+    })).filter(item => item.points.length >= 3 && item.points.every(Number.isFinite));
+    const fit = () => {
+      if (!poster.naturalWidth || !poster.clientWidth) return;
+      const scale = poster.clientWidth / poster.naturalWidth;
+      for (const { area, original, points } of areas) {
+        area.coords = scale === 1 ? original : points.map(value => Math.round(value * scale)).join(',');
+      }
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(poster);
+    poster.addEventListener('load', fit);
+    fit();
+    undo.push(() => {
+      observer.disconnect();
+      poster.removeEventListener('load', fit);
+      for (const { area, original } of areas) area.coords = original;
+    });
+  }
+}
+
+function portalHeader(root, undo) {
+  const main = root.querySelector('#container.event, #container.dccon');
+  if (!main) return;
+  const event = main.matches('.event');
+  const head = element('header', '', 'dcr-portal-head');
+  const title = element('h1');
+  const home = element('a', event ? '이벤트' : '디시콘');
+  home.href = '/';
+  title.append(home);
+  head.append(title);
+  main.prepend(head);
+  undo.push(() => head.remove());
+
+  if (event) {
+    fitEventLinks(main, undo);
+    const items = [...main.querySelectorAll('.card_list .event_cont')];
+    if (!items.length) {
+      move(root.querySelector('.gnb_depth2_box a[href*="id=event_winner"]'), head, undo);
+      return;
+    }
+    const tabs = element('div', '', 'dcr-event-tabs');
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', '현재 페이지 이벤트 필터');
+    for (const [label, selector] of [['전체', '*'], ['진행 중', ':not(:has(.btn_eventend))'], ['발표 완료', ':has(.btn_wingo)']]) {
+      const matches = items.filter(item => item.matches(selector));
+      const tab = element('button', label);
+      tab.type = 'button';
+      tab.disabled = !matches.length;
+      tab.append(element('span', String(matches.length)));
+      tab.setAttribute('aria-pressed', String(selector === '*'));
+      tab.onclick = () => {
+        for (const other of tabs.children) other.setAttribute('aria-pressed', String(tab === other));
+        for (const item of items) item.toggleAttribute('data-dcr-hidden', !matches.includes(item));
+      };
+      tabs.append(tab);
+    }
+    head.append(tabs);
+    undo.push(() => items.forEach(item => item.removeAttribute('data-dcr-hidden')));
+    return;
+  }
+
+  // Keep the native account and creator links, but give the catalog the
+  // entire column. Moving the menus also preserves any login handlers.
+  const search = main.querySelector('.dccon_search input.in_keyword:not([placeholder])');
+  if (search) {
+    search.placeholder = '디시콘 검색';
+    undo.push(() => search.removeAttribute('placeholder'));
+  }
+  const menu = main.querySelector('.dccon_menu');
+  if (!menu) return;
+  for (const group of menu.querySelectorAll(':scope > li')) {
+    const links = group.querySelector('.dccon_depth2');
+    if (!links) continue;
+    const details = element('details');
+    details.name = 'dcr-dccon-menu';
+    const summary = element('summary', group.querySelector('a, strong')?.textContent.trim());
+    summary.insertAdjacentHTML('beforeend', icon('down'));
+    details.append(summary);
+    move(links, details, undo);
+    head.append(details);
+  }
+  if (!head.querySelector('details')) return;
+  menu.setAttribute('data-dcr-hidden', '');
+  const close = e => {
+    const opened = head.querySelector('details[open]');
+    if (!opened) return;
+    if (e.type === 'keydown' && e.key === 'Escape') {
+      opened.open = false;
+      opened.querySelector('summary').focus();
+    } else if (e.type === 'pointerdown' && !opened.contains(e.target)) opened.open = false;
+  };
+  document.addEventListener('pointerdown', close);
+  document.addEventListener('keydown', close);
+  undo.push(() => {
+    menu.removeAttribute('data-dcr-hidden');
+    document.removeEventListener('pointerdown', close);
+    document.removeEventListener('keydown', close);
+  });
+}
+
 export function mountLayout() {
   const undo = [];
   const root = document.querySelector('.dcwrap');
   if (root) {
     navigation(root, undo);
+    portalHeader(root, undo);
     categoryMenu(root, undo);
     galleryIntro(root, undo);
     // DC clears the guest password label after DOMContentLoaded.
@@ -227,7 +337,8 @@ export function postAuthor(container) {
 
 export function compactPost(post) {
   return { title: post.title.slice(0, 180), url: post.url, subject: post.subject.slice(0, 30),
-    author: postAuthor(post.row), replies: post.replies,
+    thumbnail: thumbnailURL(post.row.querySelector('.gall_tit .thumimg img')?.getAttribute('src'), post.url),
+    author: postAuthor(post.row), replies: post.replies, notice: post.notice,
     date: post.row.querySelector('.gall_date')?.textContent.trim().slice(0, 18) || '' };
 }
 

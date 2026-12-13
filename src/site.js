@@ -2,10 +2,12 @@ import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from 
 
 import { compactPost, control, element, icon, listURL, mountLayout } from './layout.js';
 import { galleryRows, replaceRows } from './gallery-rows.js';
-import { categories, isReaderFrame } from './shared.js';
+import { categories, isReaderFrame, portals } from './shared.js';
 import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
+import { pageNumber, pageURL as listPage, readPages } from './reader-pages.js';
+import { beforeInsert, onPull } from './list-scroll.js';
 import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
 
 let unmount;
@@ -14,6 +16,9 @@ let restoreNight;
 let releasePaint;
 const pageURL = location.href;
 const embedded = isReaderFrame();
+const portal = portals.get(location.origin);
+const inMall = (portal === 'dccon' || portal === 'mall') && window !== top &&
+  [...location.ancestorOrigins].every(origin => origin === 'https://mall.dcinside.com');
 const composing = location.hostname === 'gall.dcinside.com' &&
   /^\/(?:(?:mgallery|mini|person)\/)?board\/(?:write|modify|edit)\/?$/.test(location.pathname);
 let reported;
@@ -94,6 +99,9 @@ class Explorer {
     this.fold = settings.fold;
     this.showExcluded = false;
     this.posts = [];
+    this.extra = new Map();
+    this.basePage = pageNumber(pageURL);
+    this.firstPage = this.basePage;
     const bar = this.bar = element('div');
     bar.dataset.dcrTools = this.search ? 'search' : 'board';
     // Only static templates and bundled icons go through innerHTML.
@@ -109,10 +117,19 @@ class Explorer {
       '<div class="dcr-status"><span role="status"></span><button type="button" class="dcr-excluded"></button><a>갤러리 전체 검색 ↗</a></div>';
     const find = selector => bar.querySelector(selector);
     this.query = find('input');
-    if (!this.search && location.hostname === 'gall.dcinside.com' && /\/board\/lists\/?$/.test(location.pathname)) {
-      const refresh = control('refresh', '목록 새로고침', 'dcr-list-refresh');
-      refresh.onclick = event => { if (event.isTrusted) this.refresh(refresh); };
+    const gallery = !this.search && location.hostname === 'gall.dcinside.com' && /\/board\/lists\/?$/.test(location.pathname);
+    if (gallery) {
+      const refresh = this.refreshButton = control('refresh', '목록 새로고침', 'dcr-list-refresh');
+      refresh.onclick = event => { if (event.isTrusted) this.refresh(); };
       find('.dcr-search').before(refresh);
+    }
+    if (gallery || (this.search && location.pathname.startsWith('/post/'))) {
+      const area = this.anchor.closest('.left_content, .center_content') || this.anchor;
+      this.stopPull = onPull(area, document.scrollingElement, () => {
+        if (this.posts.length && this.listIndex() === 0 && !document.documentElement.hasAttribute('data-dcr-split')) {
+          this.refresh(true);
+        }
+      });
     }
     this.sort = find('select');
     this.sort.hidden = this.search;
@@ -154,13 +171,15 @@ class Explorer {
     return [...document.querySelectorAll(this.search ? '.sch_result_list' : 'table.gall_list > tbody')].indexOf(this.container);
   }
 
-  async refresh(button) {
+  async refresh(pull = false) {
     if (this.pending) return;
     const request = this.pending = new AbortController();
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
+    const button = this.refreshButton;
+    if (button) button.disabled = true;
+    (button || this.bar).setAttribute('aria-busy', 'true');
     try {
-      const list = listURL(pageURL);
+      const page = pull ? Math.max(1, this.firstPage - 1) : this.basePage;
+      const list = listPage(listURL(pageURL), page);
       const result = await fetchPosts({ list, listIndex: this.listIndex(), fullList: true }, settings, request.signal);
       if (request.signal.aborted || !this.container.isConnected || document.documentElement.hasAttribute('data-dcr-split')) return;
       const rows = galleryRows(result.rows, list);
@@ -168,9 +187,15 @@ class Explorer {
       // stay mounted and the observer need not rescan our own writes.
       observer.disconnect();
       try {
+        if (pull) {
+          this.prepend(rows, page, result.pages);
+          return;
+        }
         const current = this.posts;
         this.clearPosts();
         replaceRows(this.container, current, rows);
+        this.extra.clear();
+        this.firstPage = this.basePage;
         this.pages = result.pages;
         this.scan();
       } finally {
@@ -181,20 +206,54 @@ class Explorer {
       if (!request.signal.aborted) notify('목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.');
     } finally {
       this.pending = null;
-      button.disabled = false;
-      button.removeAttribute('aria-busy');
+      if (button) button.disabled = false;
+      (button || this.bar).removeAttribute('aria-busy');
     }
   }
 
+  prepend(rows, page, pages) {
+    const previous = page < this.firstPage;
+    this.firstPage = page;
+    const paging = pages || this.pages || readPages(document, listURL(pageURL));
+    if (paging || this.basePage > 1) this.pages = {
+      first:page, page:this.basePage, last:Math.max(this.basePage, paging?.last || 1),
+    };
+    for (const post of this.posts) rows.delete(post.url);
+    if (rows.size) {
+      const anchor = this.visible.find(post => !post.notice)?.row;
+      const reveal = beforeInsert(document.scrollingElement, anchor, previous);
+      // Restore the unsorted slots before inserting. Leave the native survey,
+      // pinned posts, writer menus and the filter controls where they are.
+      const start = this.posts.find(post => !post.notice)?.row;
+      this.clearPosts();
+      const fragment = document.createDocumentFragment();
+      for (const row of rows.values()) {
+        this.extra.set(row, page);
+        fragment.append(row);
+      }
+      this.container.insertBefore(fragment, start || null);
+      this.scan();
+      const added = this.visible.filter(post => rows.has(post.url));
+      reveal(added.map(post => post.row));
+      if (added.length) return;
+    }
+    notify(previous ? '이 페이지에 새로 표시할 글이 없습니다.' : '새 글이 없습니다.');
+  }
+
   source(url) {
-    const posts = this.visible.slice(0, 100);
+    const posts = this.extra.size ? [...this.visible] : this.visible.slice(0, 100);
     if (!posts.some(post => post.url === url)) {
       const extra = this.posts.find(post => post.url === url);
       if (extra) posts.unshift(extra);
     }
     const state = { scope: this.scope, query: this.query.value, sort: this.sort.value, fold: this.fold,
       showExcluded: this.showExcluded, y: postURL(pageURL) ? 0 : scrollY };
-    return { list: listURL(pageURL), posts: posts.slice(0, 100).map(compactPost), state,
+    const compact = posts.map(post => {
+      const entry = compactPost(post);
+      if (this.pages) entry.page = post.page;
+      return entry;
+    });
+    return { list: listURL(pageURL), posts: compact, state,
       section: listContext(listURL(pageURL), this.scope, this.options),
       listIndex: this.listIndex(), pages: this.pages && { ...this.pages },
       label: this.search ? '검색 결과' : undefined };
@@ -205,10 +264,19 @@ class Explorer {
     for (const row of this.container.children) {
       if (!row.matches(this.search ? 'li' : 'tr') || row.hidden || getComputedStyle(row).display === 'none') continue;
       const post = readPost(row, this.search);
-      if (post) this.posts.push(post);
+      if (post) {
+        post.page = post.notice ? this.firstPage : this.extra.get(row) ?? this.basePage;
+        this.posts.push(post);
+      }
     }
     for (const post of this.posts) {
       post.button = bookmark(post, post.cell, this.search ? 'search' : 'row');
+      const img = post.cell.querySelector('.thumimg img');
+      if (img) {
+        img.addEventListener('error', thumbnailState);
+        img.addEventListener('load', thumbnailState);
+        img.toggleAttribute('data-dcr-broken', img.complete && !img.naturalWidth);
+      }
     }
     if (!this.bar.isConnected && this.posts.length) {
       if (this.options) this.options.append(this.bar);
@@ -304,17 +372,30 @@ class Explorer {
     placeRows(this.container, this.posts.filter(post => !post.notice));
     for (const post of this.posts) {
       post.button.remove();
+      const img = post.cell.querySelector('.thumimg img');
+      if (img) {
+        img.removeEventListener('error', thumbnailState);
+        img.removeEventListener('load', thumbnailState);
+        img.removeAttribute('data-dcr-broken');
+      }
       for (const key of ['hidden', 'interest', 'info', 'notice', 'voted']) post.row.removeAttribute('data-dcr-' + key);
     }
     this.posts = [];
   }
 
   destroy() {
+    this.stopPull?.();
     this.pending?.abort();
     this.clearPosts();
+    for (const row of this.extra.keys()) row.remove();
+    this.extra.clear();
     this.bar.remove();
     this.aside?.remove();
   }
+}
+
+function thumbnailState(event) {
+  event.currentTarget.toggleAttribute('data-dcr-broken', event.type === 'error');
 }
 
 function scanPage() {
@@ -396,6 +477,7 @@ function theme() {
   if (!root || !settings?.enabled) return;
   restoreNight ||= suspendNightMode();
   if (embedded) root.setAttribute('data-dcr-embedded', '');
+  if (portal) root.dataset.dcrPortal = portal;
   if (composing) root.dataset.dcrCompose = /\/write\/?$/.test(location.pathname) ? 'write' : 'edit';
   root.dataset.dcrTheme = settings.theme === 'auto' ? (systemDark.matches ? 'dark' : 'light') : settings.theme;
   root.dataset.dcrSize = settings.size;
@@ -436,7 +518,7 @@ function updatePage(next) {
     article?.button.remove();
     article = null;
     toast?.remove();
-    for (const key of ['theme', 'size', 'compact', 'embedded', 'compose']) document.documentElement.removeAttribute('data-dcr-' + key);
+    for (const key of ['theme', 'size', 'compact', 'embedded', 'compose', 'portal']) document.documentElement.removeAttribute('data-dcr-' + key);
     return;
   }
   if (next.context) previousList = next.context;
@@ -444,7 +526,7 @@ function updatePage(next) {
   if (document.readyState === 'loading') return;
   // Only the shared navigation and styles belong on an editing page.
   // Never interpret a pasted table, a link or a draft as gallery content.
-  if (composing) {
+  if (composing || portal) {
     unmount ||= mountLayout();
     return;
   }
@@ -470,11 +552,11 @@ async function refresh() {
   if (current === revision) apply(response?.ok ? response : null);
 }
 
-const supported = composing || location.hostname === 'search.dcinside.com' ||
+const supported = composing || portal || location.hostname === 'search.dcinside.com' ||
   ((location.hostname === 'www.dcinside.com' || categories.has(location.origin)) && location.pathname === '/') ||
   (location.hostname === 'gall.dcinside.com' && /^\/(?:[mnp]\/?|(?:(?:mgallery|mini|person)\/)?board\/(?:lists|view)\/?)?$/.test(location.pathname));
 
-if (window === top ? supported : embedded && postURL(pageURL)) {
+if (window === top ? supported : inMall || (embedded && postURL(pageURL))) {
   if (embedded) frameControls();
   else releasePaint = holdFirstPaint();
   chrome.runtime.onMessage.addListener((request, sender) => {

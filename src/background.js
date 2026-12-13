@@ -1,5 +1,5 @@
 import { authenticate } from './auth.js';
-import { galleryContext, readingOrigins as origins, samePost, voiceMarkup } from './shared.js';
+import { galleryContext, portals, readingOrigins as origins, samePost, voiceMarkup } from './shared.js';
 import { networkRules } from './network.js';
 import { editSaved, postURL, preferences } from './reading.js';
 import { latest, showUpdate } from './release.js';
@@ -89,8 +89,20 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   if (sender.id !== chrome.runtime.id || !['READING_STATE', 'SAVE_POST', 'KEEP_LIST', 'OPEN_SAVED'].includes(request?.type)) return;
   const panel = sender.url?.split('#')[0] === chrome.runtime.getURL('panel.html');
   const embedded = !panel && sender.frameId !== 0;
-  if (!panel && !origins.includes(sender.origin)) return;
-  if (embedded && (!isArticleFrame(sender) || !['READING_STATE', 'SAVE_POST'].includes(request.type))) return;
+  const portal = portals.get(sender.origin);
+  if (portal) {
+    if (embedded && !((portal === 'dccon' || portal === 'mall') &&
+        sender.tab?.url?.startsWith('https://mall.dcinside.com/'))) return;
+    if (request.type === 'READING_STATE') {
+      chrome.storage.local.get('reading').then(({ reading }) =>
+        respond({ ok:true, settings:preferences(reading), urls:[] }), () => respond({ ok:false }));
+      return true;
+    }
+    if (request.type !== 'OPEN_SAVED') return;
+  } else {
+    if (!panel && !origins.includes(sender.origin)) return;
+    if (embedded && (!isArticleFrame(sender) || !['READING_STATE', 'SAVE_POST'].includes(request.type))) return;
+  }
   const fail = error => respond({ ok: false, error: error.message });
   const key = 'readingTab:' + sender.tab?.id;
   if (request.type === 'OPEN_SAVED') {
@@ -131,7 +143,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.reading && !changes.reading.newValue?.enabled) {
     chrome.storage.session.get(null).then(data => chrome.storage.session.remove(Object.keys(data).filter(key => key.startsWith('readingTab:'))));
   }
-  chrome.tabs.query({ url: origins.map(origin => origin + '/*') }).then(tabs => {
+  chrome.tabs.query({ url: [...origins, ...portals.keys()].map(origin => origin + '/*') }).then(tabs => {
     for (const tab of tabs) {
       chrome.tabs.sendMessage(tab.id, { type: 'REFRESH_READING' }).catch(() => {});
     }

@@ -3,11 +3,22 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { listContext, postAddress } from '../src/reader-nav.js';
 import { pageNumber, pageURL } from '../src/reader-pages.js';
-import { categories, readingOrigins } from '../src/shared.js';
+import { categories, portals, readingOrigins } from '../src/shared.js';
 import {
   defaults, editSaved, gallerySearch, highlights, infoLabel, keywords, matches,
-  MAX_SAVED, ordered, postURL, preferences, rulesFor,
+  MAX_SAVED, ordered, postURL, preferences, rulesFor, thumbnailURL,
 } from '../src/reading.js';
+
+test('목록 썸네일에는 디시의 HTTPS 이미지 주소만 허용한다', () => {
+  const base = 'https://www.dcinside.com/';
+  const valid = 'https://dccdn11.dcinside.co.kr/viewimage.php?id=demo&no=1';
+  assert.equal(thumbnailURL(valid), valid);
+  assert.equal(thumbnailURL(valid.slice(6), base), valid);
+  for (const value of [null, '', 'data:,x', 'http://dcinside.com/x', 'https://dcinside.com.example.org/x',
+    'https://example.org@dcinside.com/x', 'https://notdcinside.com/photo.jpg']) {
+    assert.equal(thumbnailURL(value, base), undefined);
+  }
+});
 
 test('현재 탭과 말머리를 한 번만 표시하고 다른 갤러리에 목록 조건을 넘기지 않는다', () => {
   const list = 'https://gall.dcinside.com/mgallery/board/lists/?id=sample';
@@ -49,6 +60,18 @@ test('카테고리 여섯 곳에서만 읽기 범위를 확장하고 보이스�
   assert.deepEqual(reader.matches, readingOrigins.map(origin => origin + '/*'));
   assert.ok(reader.matches.every(pattern => manifest.host_permissions.includes(pattern)));
   assert.ok(voice.matches.every(pattern => pattern.startsWith('https://gall.dcinside.com/') && pattern.endsWith('/board/view*')));
+});
+
+test('이벤트와 디시몰 내부 디시콘 화면에서만 전용 테마를 추가한다', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../static/manifest.json', import.meta.url), 'utf8'));
+  const expected = ['event', 'mall', 'dccon'].map(name => 'https://' + name + '.dcinside.com');
+  assert.deepEqual([...portals.keys()], expected);
+  const theme = manifest.content_scripts.find(s => s.css?.includes('portals.css'));
+  assert.deepEqual(theme.matches, expected.map(origin => origin + '/*'));
+  assert.deepEqual(theme.js, ['site.js']);
+  assert.equal(theme.all_frames, true);
+  assert.ok(theme.matches.every(pattern => manifest.host_permissions.includes(pattern)));
+  assert.ok(expected.every(origin => !readingOrigins.includes(origin)));
 });
 
 test('화면 개선은 설치 시 꺼져 있고 잘못된 설정·인증 정보는 제외한다', () => {

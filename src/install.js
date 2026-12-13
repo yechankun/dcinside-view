@@ -4,7 +4,7 @@ import { maxBytes, newer } from './release.js';
 // files and the updater's operating system are outside this set.
 export const runtimeFiles = [
   'background.js', 'board.css', 'compose.css', 'content.js', 'encoder.js', 'help.html',
-  'panel.css', 'panel.html', 'panel.js', 'recorder.html', 'recorder.js', 'site.css',
+  'panel.css', 'panel.html', 'panel.js', 'portals.css', 'recorder.html', 'recorder.js', 'site.css',
   'site.js', 'style.css', 'update.html', 'update.js', 'update.css', 'THIRD_PARTY_NOTICES.md',
   'icons/16.png', 'icons/32.png', 'icons/48.png', 'icons/128.png',
   'licenses/GPL-3.0.txt', 'licenses/mp4-muxer-MIT.txt', 'manifest.json',
