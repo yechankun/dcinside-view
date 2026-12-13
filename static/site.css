@@ -524,10 +524,10 @@ html[data-dcr-theme] {
   .dcwrap .gallview_head .gall_comment a { background:none !important; border:0; padding:0; color:var(--accent) !important }
   .dcwrap .view_content_wrap .writing_view_box { padding:12px 0 0; width:100% !important; max-width:100% !important; float:none !important }
   .dcwrap .view_content_wrap .write_div { max-width:100% !important; width:100% !important; color:var(--text); overflow-wrap:anywhere; overflow-x:auto !important }
-  .view_content_wrap .write_div, .view_content_wrap .write_div :is(div,p,span,li):not([style*="font-size"],.og-div,.og-div *) {
+  .view_content_wrap .write_div, .view_content_wrap .write_div :is(div,p,span,li):not([style*="font-size"],.og-div,.og-div *,.img_comment,.img_comment *) {
     font-family:var(--font) !important; font-size:var(--copy) !important; line-height:1.84 !important; letter-spacing:-.18px;
   }
-  .dcwrap .write_div :is(p,div,span):not([style*="color"]) { color:inherit }
+  .dcwrap .write_div :is(p,div,span):not([style*="color"],.img_comment,.img_comment *) { color:inherit }
   .dcwrap .write_div :is(img,iframe,video,.img_area,.imgwrap) { max-width:100% !important }
   .dcwrap .write_div :is(img,video):not(.og-img) { height:auto !important }
   .dcwrap .write_div a { color:var(--accent) !important; text-underline-offset:3px }
@@ -565,6 +565,42 @@ html[data-dcr-theme] {
   .dcwrap .cmt_write_box:not(:has(> .fl)) .cmt_txt_cont { margin-left:0 !important }
   .dcwrap .cmt_write_box :is(.cmt_write,.user_info_input,input,textarea) { color:var(--ink) !important; background-color:var(--paper) !important; border-color:var(--edge) !important; border-radius:3px; max-width:100% !important; box-sizing:border-box }
   .dcwrap .cmt_write_box textarea { font-size:14px !important; width:100% !important }
+
+  /* Image threads live inside the article. DC replaces the preview with a
+     full thread on click. Let the available column width drive both layouts. */
+  .dcwrap .write_div .img_comment {
+    container:dcr-image / inline-size;
+    max-width:100%; box-sizing:border-box; border-color:var(--edge) !important;
+    font:400 13px/normal var(--font); text-align:left; color:var(--text);
+    .view_comment { margin-block:0 }
+    .comment_count { padding-block:6px }
+    .cmt_info { padding-block:7px }
+    .cmt_info:not(.edit) > .addbox, .reply_info:not(.edit):has(> .fr) {
+      display:grid; grid-template-columns:clamp(112px,17cqi,144px) minmax(0,1fr) auto;
+      align-items:start; gap:2px 12px; padding:0;
+    }
+    /* Replies put the timestamp outside the name/text wrapper. */
+    .reply_info:not(.edit):has(> .fr) > .addbox { display:contents }
+    .cmt_nickbox, .date_time { min-width:0; margin:0; line-height:21px }
+    .cmt_nickbox { width:auto !important }
+    .date_time { font-size:12px; white-space:nowrap }
+    .cmt_info .fr .cmt_mdf_del { top:3px; margin-left:7px }
+    .cmt_txtbox .usertxt {
+      float:none; font:400 max(13px,calc(var(--copy) - 3px))/1.5 var(--font) !important;
+      overflow-wrap:anywhere;
+    }
+    /* The native preview has a 17px speech bubble over its last line. */
+    &.fold li:last-child .cmt_txtbox { padding-inline-end:24px }
+    &.fold li:last-child .cmt_txtbox::after { top:2px }
+    .cmt_write_box > .cmt_txt_cont { display:flex }
+    .cmt_write_box > .cmt_txt_cont > .cmt_write { flex:1; min-width:0 }
+    @container dcr-image (width < 520px) {
+      .cmt_info:not(.edit) > .addbox, .reply_info:not(.edit):has(> .fr) {
+        grid-template-columns:minmax(0,1fr) auto;
+      }
+      .cmt_txtbox { grid-area:2 / 1 / auto / -1 }
+    }
+  }
   .dcwrap [data-dc-voice-status] { color:var(--accent) !important }
   .dcwrap .view_ad_wrap { overflow-x:auto; max-width:100%; width:auto !important; min-width:0 !important }
   .dcwrap.view_wrap #bottom_listwrap { display:block; overflow:hidden }
@@ -742,7 +778,7 @@ html[data-dcr-theme] {
     .dcwrap :is(.cmt_info,.cmt_list,.comment_wrap,.bottom_paging_box,.issuebox,.dcfoot,.main_content,.right_content,.dc_all) :is(a:not(.btn_blue),span:not(.blind),p,em,h3,li,dt,dd):not([class*="sp_"]) { color:var(--text) }
     .dcwrap :is(.option_box,.newvisit_box,.layerbox,.top_layer,.pop_wrap,.lybox,.search_layer,.appending_file_box,.select_area,.btn_grey_roundbg,.recommend_box,.cmt_write_box .user_info_input,.all_box) { background-color:var(--paper) !important; border-color:var(--edge) !important; color:var(--text) !important }
     .dcwrap :is(.option_box,.newvisit_box,.layerbox,.top_layer,.pop_wrap,.lybox,.search_layer,.appending_file_box,.select_area,.recommend_box,.issuebox) :is(a,p,dd,span,em,strong,button) { color:var(--text) }
-    .dcwrap .write_div :is(div,p,span,font):not(a *) { background-color:transparent !important; color:inherit !important }
+    .dcwrap .write_div :is(div,p,span,font):not(a *,.img_comment,.img_comment *) { background-color:transparent !important; color:inherit !important }
     .dcwrap .write_div a { color:var(--accent) !important }
     .dcwrap :is(.issuebox,.rtb10,.right_content,.cont_head,.dc_all,.live_rank,.cmt_write_box) :is(.info,.inner,.rank,.c-tabs,.c-filter,.rtb-page,.rtb-list,.r_lists,.r_list,.th-meta,.cbs) { background-color:var(--paper) !important; border-color:var(--line) !important }
   }

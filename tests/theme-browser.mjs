@@ -85,6 +85,23 @@ const postedSticker = reply => `
       </div>
     </div></div>
   </div></div>`;
+const imageComment = (text, reply = false) => {
+  const time = '<div class="fr clear"><span class="date_time">12.13 19:11:34</span></div>';
+  return `<li><div class="${reply ? 'reply_info' : 'cmt_info'} clear"><div class="addbox">
+    <div class="cmt_nickbox"><span class="gall_writer"><span class="nickname">독자<span class="ip">(192.0)</span></span></span></div>
+    <div class="clear cmt_txtbox"><p class="usertxt">${text}</p></div>
+    ${reply ? '' : time}</div>${reply ? time : ''}</div></li>`;
+};
+const imageThread = `
+  <div class="view_content_wrap"><div class="write_div"><p>사진 설명</p>
+    <div class="img_area"><div class="img_comment fold getMoreComment">
+      <div class="view_comment image_comment"><div class="comment_wrap show">
+        <div class="comment_box img_comment_box"><ul class="cmt_list add">
+          ${imageComment('짧은 댓글')}${imageComment('긴댓글'.repeat(50))}
+        </ul></div>
+      </div></div>
+    </div></div>
+  </div></div>`;
 const form = guest => `
   <section><header><div class="page_head"><div class="fl"><h2>갤러리</h2></div></div></header>
     <div id="write_wrap"><form id="write">
@@ -163,6 +180,13 @@ try {
         .user_info_input {width:140px;height:30px;border:1px solid #ccc}
         .user_info_input label,.user_info_input input {display:block;height:28px;padding:1px 7px}
         .cmt_cont_bottm {width:410px}
+        .img_comment {width:850px}
+        .img_comment ul,.img_comment p {padding:0;margin:0;list-style:none}
+        .img_comment .cmt_nickbox {width:152px;margin:3px 33px 0 0;float:left}
+        .img_comment .usertxt {width:550px;float:left;overflow:hidden}
+        .img_comment.fold .usertxt {white-space:nowrap;text-overflow:ellipsis}
+        .img_comment.fold li:last-child .cmt_txtbox {position:relative}
+        .img_comment.fold li:last-child .cmt_txtbox::after {content:"";position:absolute;right:0;width:17px;height:17px}
         .cmt_cont_bottm.clear::after {content:"";display:block;clear:both}
         .cmt_cont_bottm > .fr {float:right}
         .cmt_cont_bottm .repley_add {width:85px;height:31px}
@@ -356,6 +380,53 @@ try {
   await panel.click('#enabled');
   await panel.click('input[value=dark]');
 
+  // The preview is inside the article, unlike the main comment section.
+  await open('board/view/?id=dcbest&no=3');
+  await page.locator('#container').evaluate((el, html) => {
+    document.documentElement.setAttribute('data-dcr-embedded', '');
+    el.insertAdjacentHTML('afterbegin', html);
+  }, imageThread);
+  const photos = page.locator('.img_area');
+  assert.equal(await photos.locator('.view_comment').evaluate(el => getComputedStyle(el).marginBlock), '0px');
+  assert.equal(await page.locator('.write_div > p').evaluate(el => getComputedStyle(el).fontSize), '17px');
+  for (const width of [840, 380]) {
+    await photos.evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+    const row = photos.locator('.cmt_info').first();
+    const [nick, text, time] = await Promise.all(
+      ['.cmt_nickbox', '.usertxt', '.date_time'].map(sel => row.locator(sel).boundingBox())
+    );
+    assert.ok(Math.abs(nick.y - time.y) < 4 && nick.x + nick.width <= time.x);
+    if (width === 840) {
+      assert.ok((await row.boundingBox()).height <= 42 && Math.abs(text.y - nick.y) < 4);
+      assert.ok(text.x >= nick.x + nick.width && text.x + text.width <= time.x);
+    } else {
+      assert.ok((await row.boundingBox()).height <= 66 && text.y >= nick.y + nick.height);
+    }
+    const preview = photos.locator('.usertxt').last();
+    assert.ok(await preview.evaluate(el => el.scrollWidth > el.clientWidth &&
+      el.getBoundingClientRect().right + 17 <= el.parentElement.getBoundingClientRect().right),
+      'Long previews must leave space for the native expand icon');
+    assert.ok(await photos.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await panel.click('input[value=light]');
+  await page.waitForSelector('html[data-dcr-theme=light]');
+  await photos.locator('.img_comment').evaluate((el, reply) => {
+    el.classList.replace('fold', 'open');
+    el.querySelector('.cmt_list').insertAdjacentHTML('beforeend', reply);
+  }, imageComment('짧은 답글', true));
+  for (const width of [380, 840]) {
+    await photos.evaluate((el, w) => { el.style.width = w + 'px'; }, width);
+    assert.ok(await photos.locator('.usertxt').nth(1).evaluate(el =>
+      el.clientHeight > 40 && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1));
+    assert.ok((await photos.locator('.reply_info').boundingBox()).height <= (width === 840 ? 28 : 50));
+    assert.ok(await photos.evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  await panel.click('#enabled');
+  await page.waitForSelector('html:not([data-dcr-theme])');
+  assert.equal((await photos.locator('.img_comment').boundingBox()).width, 850);
+  await panel.click('#enabled');
+  await panel.click('input[value=dark]');
+
   for (const path of ['board/write', 'mini/board/write/', 'person/board/modify/', 'mgallery/board/write/']) {
     const guest = path.startsWith('mgallery/');
     await open(path + '?id=garden' + (guest ? '&guest=1' : ''));
@@ -403,7 +474,7 @@ try {
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
   assert.deepEqual(errors, []);
-  console.log('Gallery directories, post actions, nicknames, sticker pickers, user memos, writing, editing and theme restoration passed');
+  console.log('Gallery directories, post actions, nicknames, sticker pickers, image comments, user memos, writing, editing and theme restoration passed');
 } finally {
   await context.close();
 }
