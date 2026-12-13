@@ -14,23 +14,15 @@ export function ordinaryClick(event) {
     !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
 }
 
-// The main page has its own live feed rather than a gallery table. Only
-// collect the visible page, not the other slides or duplicate thumbnails.
-export function feedSource(link) {
-  const feed = link.closest('.rtb-page, .tab_container, .left_content');
-  if (!feed || !link.closest('.main_content, #container')) return;
-  const items = new Map();
-  for (const anchor of feed.querySelectorAll('a[href*="/board/view"]')) {
-    const url = postURL(anchor.href);
-    if (!url || items.has(url) || !anchor.getClientRects().length) continue;
-    const text = selector => anchor.querySelector(selector)?.textContent.trim() || '';
-    const title = text('.tit > span, .th-tit, .tit_txt') || anchor.innerText.trim().split('\n')[0];
-    if (!title) continue;
-    items.set(url, { title: title.slice(0, 180), url, subject: text('.m-gall'), date: text('.m-time'),
-      replies: Number(text('.cmt').replace(/\D/g, '')) || 0 });
-    if (items.size === 100) break;
-  }
-  return { list: location.href, label: feed.closest('.rtb10')?.querySelector('.c-tab.on')?.textContent.trim() || '게시글', posts: [...items.values()] };
+function uniquePosts(posts) {
+  return [...new Map(posts.map(post => [post.url, post])).values()].slice(0, 100);
+}
+
+// A busy gallery can push a post off the page while it is still being read.
+function includeCurrent(posts, current) {
+  if (posts.some(post => post.url === current.url)) return posts;
+  const fresh = posts.filter(post => !post.outside).slice(0, 99);
+  return [...fresh, { ...current, outside: true }];
 }
 
 function directSource(article, context, fallback) {
@@ -68,26 +60,41 @@ function createIndex(source, choose, backToList) {
   index.append(heading, entries);
   const links = new Map();
   let active;
-  for (const post of source.posts) {
-    if (links.has(post.url)) continue;
-    const link = element('a');
-    link.href = postAddress(source, post.url);
-    const title = element('strong', post.title);
-    if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
-    const subject = post.subject === source.section?.category ? '' : post.subject;
-    link.append(title, element('small', [subject, post.date].filter(Boolean).join('   ·   ')));
-    link.onclick = event => {
-      if (!ordinaryClick(event)) return;
-      event.preventDefault();
-      choose(post.url);
-    };
-    links.set(post.url, link);
-    entries.append(link);
+  function populate(selected) {
+    const offset = entries.scrollTop;
+    const anchor = offset && [...links].find(([, a]) => a.offsetTop + a.offsetHeight > offset);
+    const delta = anchor ? offset - anchor[1].offsetTop : 0;
+    const rows = document.createDocumentFragment();
+    links.clear();
+    active = null;
+    for (const post of source.posts) {
+      const link = element('a');
+      link.href = postAddress(source, post.url);
+      const title = element('strong', post.title);
+      if (post.replies) title.append(element('em', ' [' + post.replies + ']'));
+      const subject = post.outside ? '목록 밖' : post.subject === source.section?.category ? '' : post.subject;
+      link.append(title, element('small', [subject, post.date].filter(Boolean).join('   ·   ')));
+      link.onclick = event => {
+        if (!ordinaryClick(event)) return;
+        event.preventDefault();
+        choose(post.url);
+      };
+      if (post.url === selected) {
+        active = link;
+        active.setAttribute('aria-current', 'page');
+      }
+      links.set(post.url, link);
+      rows.append(link);
+    }
+    entries.replaceChildren(rows);
+    const kept = anchor && links.get(anchor[0]);
+    entries.scrollTop = kept ? kept.offsetTop + delta : offset;
   }
+  populate();
   document.body.append(index);
   entries.scrollTop = source.offset || 0;
   return {
-    element: index, entries,
+    element: index, entries, populate,
     select(url) {
       const next = links.get(url);
       if (!next || next === active) return;
@@ -176,12 +183,13 @@ function createPane(nav) {
 
 // Keep the outer document alive even on the first click. Addresses on the
 // gallery origin can reflect the active post. Other DC hosts keep their URL.
-export function createReader() {
+export function createReader(loadPosts, notify) {
   const root = document.documentElement;
   const original = { url: location.href, state: history.state, title: document.title };
   const native = postURL(original.url);
   const groups = new Map();
-  let source, index, selected, pane, direct, nav, group;
+  const visited = new Map();
+  let source, index, selected, pane, direct, nav, group, pending;
   const nativeLabel = galleryName();
   const closePane = () => {
     pane?.destroy();
@@ -191,6 +199,7 @@ export function createReader() {
     document.title = original.title;
   };
   const reset = () => {
+    pending?.abort();
     if (index) source.offset = index.entries.scrollTop;
     nav?.destroy();
     nav = null;
@@ -200,6 +209,27 @@ export function createReader() {
     root.removeAttribute('data-dcr-reading');
     closePane();
   };
+  async function refreshList() {
+    const controller = new AbortController();
+    pending = controller;
+    try {
+      const fresh = uniquePosts(await loadPosts(source, controller.signal));
+      if (controller.signal.aborted) return;
+      // Selection may have changed while the network request was in flight.
+      const current = source.posts.find(post => post.url === selected);
+      source.posts = includeCurrent(fresh, current);
+      index.populate(selected);
+      nav.select(selected);
+      if (location.origin === readingOrigins[0]) {
+        remember({ ...source, to: selected, offset: index.entries.scrollTop });
+      }
+      notify(fresh.length ? '목록을 새로고침했습니다.' : '현재 조건에 맞는 글이 없습니다.');
+    } catch {
+      if (!controller.signal.aborted) notify('목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.');
+    } finally {
+      if (pending === controller) pending = null;
+    }
+  }
   function backToList(event) {
     if (!ordinaryClick(event)) return;
     if (native) {
@@ -221,6 +251,7 @@ export function createReader() {
       return;
     }
     selected = url;
+    visited.set(url, post);
     index.select(url);
     nav.select(url);
     if (push) {
@@ -245,10 +276,17 @@ export function createReader() {
     }
   }
   function open(next, url, comments = false, push = true) {
-    if (!next?.posts.some(post => post.url === url)) return false;
+    if (!next) return false;
+    if (!next.posts.some(post => post.url === url)) {
+      // History may refer to an article dropped by a later refresh.
+      if (push || !visited.has(url)) return false;
+      next.posts = includeCurrent(next.posts, visited.get(url));
+      if (source === next) index.populate();
+    }
     if (source !== next) {
       if (index) reset();
       source = next;
+      source.posts = uniquePosts(source.posts);
       group = next.group ||= crypto.randomUUID();
       groups.set(group, next);
       if (groups.size > 12) groups.delete(groups.keys().next().value);
@@ -257,7 +295,7 @@ export function createReader() {
       nav = navigation(next, index, select, backToList, () => {
         if (pane) pane.comments();
         else scrollToComments();
-      });
+      }, refreshList);
     }
     select(url, comments, push);
     return true;
@@ -283,6 +321,7 @@ export function createReader() {
       if (groups.has(history.state?.dcrGroup)) history.replaceState(original.state, '', original.url);
       if (source) reset();
       groups.clear();
+      visited.clear();
     },
   };
 }

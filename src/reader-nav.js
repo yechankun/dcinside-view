@@ -69,12 +69,23 @@ function sectionMenu(source) {
   return current;
 }
 
-export function navigation(source, index, choose, backToList, comments) {
+export function navigation(source, index, choose, backToList, comments, refreshList) {
   const root = document.documentElement;
   const narrow = matchMedia('(max-width:900px)');
   const heading = index.element.querySelector('.dcr-index-bar');
   const rail = control('columns', '메뉴 접기', 'dcr-rail-toggle');
-  heading.prepend(rail);
+  const refresh = control('refresh', '목록 새로고침', 'dcr-refresh');
+  heading.append(refresh, rail);
+  refresh.onclick = async () => {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    refresh.setAttribute('aria-busy', 'true');
+    try { await refreshList(); }
+    finally {
+      refresh.disabled = false;
+      refresh.removeAttribute('aria-busy');
+    }
+  };
   const context = sectionMenu(source);
   const bar = element('div', '', 'dcr-pane-bar');
   const back = control('back', '목록으로', 'dcr-pane-back');
@@ -106,7 +117,7 @@ export function navigation(source, index, choose, backToList, comments) {
     root.toggleAttribute('data-dcr-reading', foldIndex);
     const hidden = foldIndex || narrow.matches;
     if (hidden) label.before(context);
-    else heading.append(context);
+    else refresh.before(context);
     for (const [button, open, title] of [[rail, !foldMenu, foldMenu ? '메뉴 펼치기' : '메뉴 접기'],
       [focus, !foldIndex, foldIndex ? '목록 펼치기' : '목록 접기']]) {
       button.title = title;
@@ -123,13 +134,13 @@ export function navigation(source, index, choose, backToList, comments) {
   focus.onclick = () => { foldIndex = !foldIndex; save(); };
   narrow.addEventListener('change', layout);
   layout();
-  const posts = [...new Map(source.posts.map(post => [post.url, post])).values()];
   let at;
-  previous.onclick = () => { if (at > 0) choose(posts[at - 1].url); };
-  next.onclick = () => { if (at < posts.length - 1) choose(posts[at + 1].url); };
+  previous.onclick = () => { if (at > 0) choose(source.posts[at - 1].url); };
+  next.onclick = () => { if (at < source.posts.length - 1) choose(source.posts[at + 1].url); };
   return {
     bar, label,
     select(url) {
+      const { posts } = source;
       at = posts.findIndex(post => post.url === url);
       position.textContent = (at + 1) + ' / ' + posts.length;
       full.href = postAddress(source, url);

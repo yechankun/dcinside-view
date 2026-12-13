@@ -1,3 +1,5 @@
+@keyframes dcr-spin { to { transform:rotate(1turn) } }
+
 /* Desktop reading layout. No unscoped resets, so disabling the extension
    hands layout back to the original stylesheet in one operation. */
 html[data-dcr-theme] {
@@ -388,12 +390,16 @@ html[data-dcr-theme] {
     height:71px; box-sizing:border-box; flex:none; display:flex; align-items:center; gap:7px;
     padding:0 14px; border-bottom:1px solid var(--line);
   }
-  .dcr-index-bar :is(.dcr-back,.dcr-rail-toggle) {
-    display:inline-flex; flex:none; align-items:center; justify-content:center;
+  .dcr-index-bar :is(.dcr-back,.dcr-refresh,.dcr-rail-toggle) {
+    display:inline-flex; flex:none; align-items:center; justify-content:center; cursor:pointer;
     color:var(--mute) !important; border:0; width:32px; height:32px; padding:0; background:none; border-radius:4px;
   }
-  .dcr-index-bar .dcr-rail-toggle { order:1; margin-left:auto }
-  .dcr-index-bar :is(.dcr-back,.dcr-rail-toggle):hover { background:var(--hover); color:var(--accent) !important }
+  .dcr-index-bar .dcr-refresh { margin-left:auto }
+  .dcr-index-bar :is(.dcr-back,.dcr-refresh,.dcr-rail-toggle):hover { background:var(--hover); color:var(--accent) !important }
+  .dcr-index-bar .dcr-refresh:disabled { color:var(--accent) !important; cursor:progress }
+  @media (prefers-reduced-motion:no-preference) {
+    .dcr-index-bar .dcr-refresh:disabled svg { animation:dcr-spin .9s linear infinite }
+  }
   .dcr-index-bar [aria-expanded=false], .dcr-pane-bar [aria-expanded=false] { color:var(--accent) !important }
   .dcr-context { display:inline-flex; align-items:center; position:relative; min-width:0; gap:4px; color:var(--accent) }
   .dcr-context b { font:650 15px/32px var(--font); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }

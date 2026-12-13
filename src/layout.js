@@ -12,6 +12,7 @@ const glyphs = {
   open:'M13 4h7v7M10 14 20 4M9 5H4v15h15v-5',
   back:'m11 5-7 7 7 7M4 12h16',
   columns:'M3 4h18v16H3zM10 4v16',
+  refresh:'M20 5v6h-6M20 11a8 8 0 1 0-1.6 6',
   list:'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
   menu:'M3 6h18M3 12h18M3 18h18',
   search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 5 5',

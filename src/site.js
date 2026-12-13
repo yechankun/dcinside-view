@@ -1,10 +1,11 @@
-import { gallerySearch, highlights, keywords, matches, ordered, postURL, rulesFor } from './reading.js';
+import { gallerySearch, highlights, keywords, matches, postURL, rulesFor } from './reading.js';
 
 import { compactPost, element, icon, listURL, mountLayout } from './layout.js';
 import { isReaderFrame } from './shared.js';
-import { createReader, feedSource, frameControls, ordinaryClick, reportArticle } from './reader.js';
+import { createReader, frameControls, ordinaryClick, reportArticle } from './reader.js';
 import { suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
+import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
 
 let unmount;
 let reader;
@@ -64,22 +65,6 @@ function bookmark(post, parent, kind) {
   });
   parent.append(button);
   return button;
-}
-
-function readPost(row, search) {
-  const cell = search ? row : row.querySelector('.gall_tit');
-  const link = cell?.querySelector(search ? 'a.tit_txt[href]' : 'a[href*="/board/view"]:not(.reply_numbox)');
-  const url = link && postURL(link.href);
-  if (!url || !link.textContent.trim()) return null;
-  const text = selector => row.querySelector(selector)?.textContent.trim() || '';
-  const count = selector => Number(text(selector).replace(/\D/g, '')) || 0;
-  const subject = search ? '' : text('.gall_subject');
-  return {
-    row, cell, url, subject, title: link.textContent.trim(),
-    snippet: search ? text('.link_dsc_txt:not(.dsc_sub)') : '',
-    notice: !search && (row.dataset.type === 'icon_notice' || !!cell.querySelector('.icon_notice') || subject === '공지' || text('.gall_num') === '공지'),
-    votes: count('.gall_recommend'), views: count('.gall_count'), replies: count('.reply_num'),
-  };
 }
 
 // Move only post rows. Pinned rows, polls and native controls stay in their
@@ -168,6 +153,7 @@ class Explorer {
       showExcluded: this.showExcluded, y: postURL(pageURL) ? 0 : scrollY };
     return { list: listURL(pageURL), posts: posts.slice(0, 100).map(compactPost), state,
       section: listContext(listURL(pageURL), this.scope, this.options),
+      listIndex: [...document.querySelectorAll(this.search ? '.sch_result_list' : 'table.gall_list > tbody')].indexOf(this.container),
       label: this.search ? '검색 결과' : undefined };
   }
 
@@ -185,7 +171,6 @@ class Explorer {
       if (this.options) this.options.append(this.bar);
       else this.anchor.before(this.bar);
     }
-    this.byRow = new Map(this.posts.map(post => [post.row, post]));
     this.bar.hidden = !this.posts.length;
     this.update();
   }
@@ -206,15 +191,13 @@ class Explorer {
 
   render() {
     const query = this.query.value.trim();
-    const notices = this.posts.filter(post => post.notice);
-    const canFold = notices.length > 0 && notices.length < this.posts.length;
-    const collapsed = canFold && this.fold && !query;
-    const excluded = this.posts.filter(post => post.excluded && !post.notice).length;
-    const available = this.posts.filter(post => post.notice ? !collapsed : !post.excluded || this.showExcluded);
-    const visible = new Set(available.filter(post => matches(post, this.scope, query)));
-    for (const post of this.posts) post.row.toggleAttribute('data-dcr-hidden', !visible.has(post));
-    placeRows(this.container, ordered(this.posts.filter(post => !post.notice), this.sort.value));
-    this.visible = [...this.container.children].map(row => this.byRow.get(row)).filter(post => visible.has(post));
+    const { notices, canFold, collapsed, excluded, available, sorted, visible } = selectPosts(this.posts, {
+      scope: this.scope, query, sort: this.sort.value, fold: this.fold, showExcluded: this.showExcluded,
+    });
+    const shown = new Set(visible);
+    for (const post of this.posts) post.row.toggleAttribute('data-dcr-hidden', !shown.has(post));
+    placeRows(this.container, sorted);
+    this.visible = visible;
     this.bar.querySelector('.dcr-reset').hidden = this.scope === 'all' && !query && this.sort.value === 'default' && !this.showExcluded;
     for (const tab of this.tabs) {
       tab.setAttribute('aria-pressed', String(tab.dataset.scope === this.scope));
@@ -234,8 +217,8 @@ class Explorer {
     else link.removeAttribute('href');
     let note = '';
     if (this.scope === 'interest' && !keywords(settings.interest).length) note = '확장 아이콘 → 화면 설정에서 관심 키워드를 입력하세요.';
-    else if (!visible.size) note = '이 페이지에 조건에 맞는 글이 없습니다.';
-    else if (query) note = visible.size + '개 일치';
+    else if (!visible.length) note = '이 페이지에 조건에 맞는 글이 없습니다.';
+    else if (query) note = visible.length + '개 일치';
     this.status.querySelector('span').textContent = note;
     this.status.hidden = !note && !excluded && !full;
   }
@@ -411,7 +394,7 @@ function apply(next) {
   }
   if (!embedded && !unmount) {
     unmount = mountLayout();
-    reader = createReader();
+    reader = createReader((source, signal) => fetchPosts(source, settings, signal), notify);
     document.addEventListener('click', trackLink, true);
   }
   for (const controller of controllers.values()) {

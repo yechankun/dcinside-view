@@ -55,6 +55,91 @@ async function open(url) {
   await page.goto(url);
   return page;
 }
+async function checkListRefresh() {
+  const filters = '&exception_mode=recommend&search_head=10&page=2';
+  const address = base + 'lists/?id=tech' + filters;
+  const page = await open(address);
+  await page.click('[data-scope=interest]');
+  await page.fill('.dcr-search input', '키보드');
+  await page.selectOption('[data-dcr-tools] select', 'views');
+  await page.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(page, 1);
+  const refresh = page.getByRole('button', { name:'목록 새로고침' });
+  const entries = page.locator('.dcr-entries');
+  const draft = pane(page).locator('textarea');
+  await draft.fill('그대로 남아야 하는 댓글');
+  const before = await page.evaluate(() => {
+    window.frameBefore = document.querySelector('.dcr-pane-body iframe');
+    window.indexBefore = document.querySelector('.dcr-entries');
+    return [location.href, history.length, document.title];
+  });
+  const requests = [];
+  let reply;
+  await page.route(address, route => {
+    requests.push([route.request().resourceType(), route.request().method()]);
+    return new Promise(resolve => { reply = resolve; }).then(data => route.fulfill(data));
+  });
+  async function startRefresh() {
+    const request = page.waitForRequest(address);
+    await refresh.click();
+    await request;
+    assert.ok(await refresh.isDisabled());
+  }
+  async function finishRefresh(rows, status = 200) {
+    reply({ status, contentType:'text/html; charset=utf-8',
+      body:'<table class="gall_list"><tbody>' + rows + '</tbody></table>' });
+    await page.waitForSelector('.dcr-refresh:enabled');
+  }
+  await startRefresh();
+  await finishRefresh(
+    row(1, '키보드 제목 수정', 5, 970, 12) + row(7, '키보드 새 글', 0, 2030, 1).replaceAll(base, '/mgallery/board/') +
+    row(8, '스포 키보드', 15, 5500, 20) + row(9, '다른 글', 5, 6000, 1) +
+    row(10, '키보드 숨김', 1, 55, 4).replace('<tr ', '<tr hidden ')
+  );
+  assert.deepEqual(requests, [['fetch', 'GET']]);
+  assert.deepEqual(await page.evaluate(() => [location.href, history.length, document.title]), before);
+  assert.ok(await page.evaluate(() => window.frameBefore === document.querySelector('.dcr-pane-body iframe') &&
+    window.indexBefore === document.querySelector('.dcr-entries')));
+  assert.equal(await draft.inputValue(), '그대로 남아야 하는 댓글');
+  assert.deepEqual(await entries.locator('strong').allTextContents(), ['키보드 새 글 [1]', '키보드 제목 수정 [12]']);
+  assert.equal(await entries.locator('a[aria-current]').getAttribute('href'), link(1) + filters);
+  assert.equal(await page.innerText('.dcr-position'), '2 / 2');
+  const previous = await entries.innerHTML();
+  await startRefresh();
+  await finishRefresh('', 503);
+  assert.equal(await entries.innerHTML(), previous);
+  await startRefresh();
+  await finishRefresh('<tr><td>잘못된 응답</td></tr>');
+  assert.equal(await entries.innerHTML(), previous);
+  assert.equal(await draft.inputValue(), '그대로 남아야 하는 댓글');
+
+  // While loading a new list, the reader can still switch posts.
+  await startRefresh();
+  await page.click('.dcr-prev');
+  await ready(page, 7);
+  await draft.fill('새 댓글');
+  await finishRefresh(row(11, '키보드 다음 글', 8, 92, 0));
+  assert.equal(await draft.inputValue(), '새 댓글');
+  assert.match(await entries.locator('[aria-current]').innerText(), /키보드 새 글.*\n목록 밖/);
+  await page.goBack({waitUntil:'commit'});
+  await ready(page, 1);
+  await page.click('.dcr-prev');
+  await ready(page, 11);
+  // Keep the same row at the same screen position as new rows arrive above it.
+  const longList = Array.from({ length:24 }, (_, i) => row(i + 11, '키보드 ' + i, 1, 90 - i, 1)).join('');
+  await startRefresh();
+  await finishRefresh(longList);
+  const anchor = entries.locator('a').nth(6);
+  await anchor.evaluate(link => { link.parentElement.scrollTop = link.offsetTop + 5; });
+  const anchorY = (await anchor.boundingBox()).y;
+  await startRefresh();
+  await finishRefresh(row(35, '키보드 최신 글', 1, 100, 1) + longList);
+  // Fractional line heights are rounded when assigning scrollTop.
+  assert.ok(Math.abs((await entries.locator('a').nth(7).boundingBox()).y - anchorY) <= 1);
+  assert.equal(await entries.locator('a').nth(7).getAttribute('href'), link(17) + filters);
+  await ready(page, 11);
+  await page.close();
+}
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const panelURL = 'chrome-extension://' + new URL(worker.url()).hostname + '/panel.html';
@@ -291,11 +376,16 @@ try {
   await list.goBack({ waitUntil: 'commit' });
   await list.waitForSelector('[data-dcr-pane-shell]', { state: 'detached' });
   assert.deepEqual(navigations, []);
+  await checkListRefresh();
   for (const page of [results, home]) {
     const start = page.url();
     await page.locator(page === home ? '.rtb-page a.row' : '.sch_result_list a.tit_txt').first().click();
     await ready(page, 1);
     assert.equal(page.url(), start);
+    await page.click('.dcr-refresh');
+    await page.waitForSelector('.dcr-refresh:enabled');
+    assert.match(await page.innerText('[data-dcr-toast]'), /새로고침했습니다/);
+    await ready(page, 1);
     await page.setViewportSize({width: 860, height: 820});
     await page.click('.dcr-pane-back');
     await page.waitForSelector('[data-dcr-pane-shell]', {state:'detached'});
@@ -330,5 +420,5 @@ try {
   assert.equal(await worker.evaluate(async () =>
     Object.keys(await chrome.storage.session.get(null)).some(key => key.startsWith('readingTab:'))), false);
   assert.deepEqual(broken, []);
-  console.log('Reading checks passed: native night mode, no document reload, index identity, comments, history, rapid selection, bookmarks, filters, rollback and voice.');
+  console.log('Reading checks passed: native night mode, list refresh, no document reload, index identity, comments, history, rapid selection, bookmarks, filters, rollback and voice.');
 } finally { await context.close(); }
