@@ -72,6 +72,126 @@ html[data-dcr-theme] #top.dcwrap :is(.view_comment,.comment_wrap,.cmt_write_box,
   .user_info_input:focus-within { border-color:var(--accent) !important }
 }
 
+/* DC inserts the author menu into the byline, even inside compact rows. */
+html[data-dcr-theme] #top.dcwrap {
+  td.gall_writer:has(.user_data_list) { overflow:visible }
+  .user_data:has(.user_data_list) { z-index:20 }
+  .user_data:has(.memo_sel) { z-index:1002 }
+  .user_data_list {
+    background:var(--paper) !important; border-color:var(--edge) !important; color:var(--text) !important;
+    box-shadow:0 4px 16px #0002; border-radius:5px; white-space:normal;
+    > li { background:transparent !important; color:var(--text) !important; border-color:var(--line) !important }
+    > li:first-child { border-radius:5px 5px 0 0 }
+    > li:last-child { border-radius:0 0 5px 5px }
+    > li.bg_jingrey { background:var(--surface) !important }
+    > li:is(:hover,:focus-within) { background:var(--hover) !important }
+    a, .nick .cut { color:var(--text) !important; font-size:12px !important; line-height:inherit !important }
+    .num, a:hover, a:focus-visible { color:var(--accent) !important }
+    .icon_go { top:50%; margin-top:-4px }
+  }
+}
+
+/* A nickname can sit right against the navigation rail. Center each native
+   memo layer in the available pane instead of offsetting it from the name.
+   Keep DC's visibility, event handlers and inline swatch colors intact. */
+html[data-dcr-theme] #top.dcwrap {
+  .pop_wrap:has(> :is(.memo_sel,.umome_wrap,.memo_mng)),
+  :is(.memo_sel,.umome_wrap) ~ .pop_wrap:has(> .txtmark_colorset) {
+    --start:calc(var(--nav) + var(--column));
+    position:fixed !important; inset:0 0 0 var(--start) !important; margin:auto !important;
+    width:min(480px,100% - var(--start) - 24px); height:fit-content; max-height:calc(100dvh - 24px);
+    overflow:auto; overscroll-behavior:contain; box-sizing:border-box; white-space:normal;
+    color:var(--text) !important; background:var(--paper) !important; border:1px solid var(--edge) !important;
+    border-radius:8px; box-shadow:0 10px 42px #0003,0 2px 8px #0002;
+    &:has(> :is(.txtmark_colorset,.memo_mng)) { max-width:380px }
+    > .pop_content { width:100%; color:var(--text); text-align:left; letter-spacing:-.2px }
+    .pop_head {
+      height:46px; line-height:46px; padding:0 76px 0 19px; background:var(--paper) !important;
+      color:var(--ink) !important; border-bottom:1px solid var(--line); text-shadow:none;
+    }
+    .pop_head h3, .pop_head h3 .user_name {
+      color:var(--ink) !important; font:600 15px/46px var(--font) !important;
+      text-overflow:ellipsis; white-space:nowrap; overflow:hidden;
+    }
+    .pop_head .icon_qmark_aaa { top:16px; right:47px }
+    .pop_tipbox { top:37px !important; right:14px !important; max-width:calc(100% - 28px) }
+    .pop_tipbox .inner { background:var(--surface); border-color:var(--edge); border-radius:5px; box-shadow:0 4px 16px #0002 }
+    .pop_tipbox p, .memo_mng .inner p { color:var(--text) !important; word-break:keep-all }
+    .pop_tipbox p::before, .memo_mng p::before { background:currentColor !important }
+    :is(.poply_bgblueclose,.poply_whiteclose) {
+      right:9px; top:8px; width:30px; height:30px; background:none; border-radius:4px; color:var(--mute) !important;
+      &:hover { background:var(--hover); color:var(--ink) !important }
+      em { display:none }
+      &::before, &::after {
+        content:""; position:absolute; top:14px; left:7px; width:16px; height:1.5px;
+        transform:rotate(45deg); background:currentColor;
+      }
+      &::after { transform:rotate(-45deg) }
+    }
+    .set_cont, .btn_box { border-color:var(--line) !important }
+    .cont_tit, .checkbox label, .word { color:var(--text) !important }
+    .cont_tit, .word { font-size:13px }
+    .sel_color { box-shadow:0 0 0 1px var(--edge); border-radius:3px }
+    .intxt, .int {
+      background:var(--surface) !important; border:1px solid var(--edge) !important; border-radius:4px;
+      color:var(--ink) !important; -webkit-text-fill-color:var(--ink); caret-color:var(--ink);
+      font:400 14px/1.5 var(--font); padding-inline:10px; box-sizing:border-box;
+      &::placeholder { color:var(--mute); -webkit-text-fill-color:var(--mute); opacity:1 }
+      &:focus { outline:none; border-color:var(--accent) !important; box-shadow:0 0 0 1px var(--accent) }
+    }
+    input.intxt { height:36px; margin-top:10px }
+    .checkbox input[type=checkbox] { opacity:1; width:14px; height:14px; appearance:auto; accent-color:var(--accent) }
+    .checkbox input + .checkmark { display:none }
+    .btn_box :is(.btn_grey,.btn_blue,.btn_apply,.btn_cancle) {
+      border-radius:4px; font:600 13px var(--font); text-shadow:none; box-shadow:none;
+      background:var(--accent) !important; border-color:var(--accent) !important; color:var(--paper) !important;
+      &:is(.btn_grey,.btn_cancle) { background:var(--paper) !important; border-color:var(--edge) !important; color:var(--text) !important }
+      &:hover { filter:brightness(1.08); border-color:var(--accent) !important }
+    }
+    .txtmark_colorset .sel_color.box { margin:18px auto }
+    .txtmark_colorset .btn_box { margin-top:18px }
+  }
+  .memo_sel {
+    > .inner { margin-top:0 }
+    .set_cont { border-top:0; padding-top:0; margin-top:21px }
+    .set_cont.noline { margin-top:18px }
+    .boxc { background:var(--surface); border-radius:4px }
+    .boxc p { color:var(--text) !important }
+    .btn_toggle15 .icon_toggle15 {
+      width:7px; height:7px; background:none; border:solid var(--mute); border-width:0 1.5px 1.5px 0;
+      margin:6px 5px 0; transform:rotate(225deg);
+    }
+    .hide .icon_toggle15 { margin:0 5px 4px; transform:rotate(45deg) }
+    .list { overflow-y:auto; max-height:64px }
+    .list:empty { margin-top:0 }
+    .btn_box { margin-top:22px; padding:15px 0 }
+  }
+  /* The settings page uses a second form for bulk entry and saved notes. */
+  .umome_wrap {
+    .tabcontent, .memo_list .nik, .memo_list .btn, .btn_txtbox button { color:var(--text) !important }
+    .tab_menubox button {
+      height:36px; background:none; color:var(--mute) !important; border:none; border-bottom:1px solid var(--line);
+      &.on { color:var(--accent) !important; box-shadow:inset 0 -2px var(--accent) }
+    }
+    .textarea_box, .memo_list, .memo_list li { background:transparent; border-color:var(--line) }
+    .info_txt p, .empty_box p { color:var(--mute) !important }
+    .btn_txt, .num, .num .user_memo_count { color:var(--accent) !important }
+    .memo_list li::after, .btn_txt::after { border-left-color:var(--mute) }
+    .inr.flex { flex-wrap:wrap; row-gap:8px }
+    .btn_tabbox button, .intbox .btn_lightgrey, .select_box, .option_box {
+      background:var(--surface) !important; border-color:var(--edge) !important; color:var(--text) !important;
+    }
+    .btn_tabbox button.on { color:var(--accent) !important; background:var(--selected) !important }
+    .select_area, .option_box li { color:var(--text) !important }
+    .intbox { min-width:0; flex:1 }
+    .intbox .int { flex:1; min-width:0; border-radius:3px 0 0 3px }
+  }
+}
+html[data-dcr-theme=dark] #top.dcwrap {
+  .memo_sel .pop_head h3.icon::before, .umome_wrap .nik.icon::before, .user_data_list .icon_go,
+  .memo_sel :is(.icon_bword_del,.icon_tipclose), .umome_wrap .icon_option_more { filter:brightness(2) }
+}
+
 /* The main page places six account shortcuts in a list. Gallery pages
    use inline links instead. Keep the site's links and OTP status sprite. */
 html[data-dcr-theme] #top.dcwrap .right_content {

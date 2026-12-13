@@ -79,6 +79,34 @@ const editor = `
     <div class="note-statusbar">크기 조절</div>
   </div>`;
 const dark = 'rgb(25, 26, 29)', surface = 'rgb(20, 21, 24)', light = 'rgb(255, 255, 255)';
+// Nickname menus are created on demand. The native layer is positioned
+// relative to the name, which can put it under the left navigation.
+const authorMenu = `
+  <div class="gallview_head"><div class="gall_writer"><span class="memo" style="color:#209060">기록</span>
+    <div class="user_data add">
+      <ul class="user_data_list"><li class="bg_grey"><a>이용자 메모</a></li></ul>
+      <div class="pop_wrap type3" style="position:absolute;left:50%;margin-left:-240px;top:44px">
+        <div class="pop_content memo_sel">
+          <div class="pop_head"><h3><span class="user_name">이용자</span> 메모</h3></div>
+          <div class="inner">
+            <div class="set_cont"><div class="inr"><h4 class="cont_tit">현재 갤러리</h4>
+              <button class="sel_color" style="background:#20a080"></button></div>
+              <input class="intxt" maxlength="15" placeholder="메모를 입력해 주세요."></div>
+            <div class="set_cont"><h4 class="cont_tit">전체 갤러리</h4><input class="intxt" placeholder="메모를 입력해 주세요."></div>
+            <div class="boxc"><p>색상 한 번에 변경</p></div>
+          </div>
+          <div class="btn_box"><button class="btn_grey">닫기</button><button class="btn_blue">등록</button></div>
+        </div>
+        <div class="pop_wrap type3" style="display:none"><div class="pop_content txtmark_colorset">
+          <div class="sel_color box" style="background:#aa4466"></div></div></div>
+      </div>
+    </div>
+  </div></div>
+  <div class="pop_wrap type3" hidden><div class="pop_content tab_contly umome_wrap">
+    <div class="tab_menubox"><button class="on">현재 갤러리</button><button>전체 갤러리</button></div>
+    <div class="textarea_box"><textarea class="intxt"></textarea></div>
+    <ul class="memo_list"><li><span class="mone" style="color:#209060">기록</span></li></ul>
+  </div></div>`;
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   await context.route(/^https?:\/\//, route => {
@@ -96,6 +124,10 @@ try {
         .note-toolbar,.note-editable,.note-statusbar,.note-dropdown-menu {background:white!important}
         .mini_new .tit {background:#beb0d1;color:white}
         .mandudel .user_option li > span,.user_info_input.id label,.user_info_input input[readonly] {background:#f3f3f3;color:#999}
+        .user_data_list,.user_data_list .bg_grey,.memo_sel .boxc {background:white;color:#333}
+        .memo_sel {width:478px;color:#555}
+        .memo_sel .intxt,.umome_wrap textarea {background:#3b3b3b;color:#333}
+        .memo_sel .cont_tit {color:#555}
         .note-mybutton {display:inline-block;position:relative}
         .note-mybutton:first-child button {position:absolute;left:940px}
         .note-editable {min-height:230px}
@@ -152,6 +184,51 @@ try {
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
 
+  await page.locator('#container').evaluate((el, html) => el.insertAdjacentHTML('beforeend', html), authorMenu);
+  const color = selector => page.locator(selector).evaluate(el => getComputedStyle(el).color);
+  const field = page.locator('.memo_sel .intxt').first();
+  const layer = page.locator('.user_data > .pop_wrap');
+  await field.fill('입력한 메모');
+  assert.equal(await color('.gall_writer .memo'), 'rgb(32, 144, 96)');
+  assert.equal(await bg('.user_data_list'), dark);
+  assert.equal(await bg('.memo_sel .boxc'), surface);
+  assert.equal(await color('.memo_sel .user_name'), 'rgb(240, 241, 243)');
+  for (const input of await page.locator('.memo_sel .intxt').all()) {
+    const style = await input.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.color, s.webkitTextFillColor, s.backgroundColor];
+    });
+    assert.deepEqual(style, ['rgb(240, 241, 243)', 'rgb(240, 241, 243)', surface]);
+  }
+  const placeholder = page.locator('.memo_sel .intxt:placeholder-shown');
+  assert.equal(await placeholder.evaluate(el => getComputedStyle(el, '::placeholder').webkitTextFillColor), 'rgb(164, 169, 178)');
+  assert.ok((await layer.boundingBox()).x >= (await page.locator('[data-dcr-rail]').boundingBox()).width);
+  await page.setViewportSize({ width:390, height:300 });
+  const bounds = await layer.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= 390 && bounds.y + bounds.height <= 300);
+  assert.equal(await bg('.memo_sel .sel_color'), 'rgb(32, 160, 128)');
+  assert.equal(await bg('.txtmark_colorset .sel_color'), 'rgb(170, 68, 102)');
+  assert.equal(await page.isVisible('.txtmark_colorset'), false);
+  await page.locator('.umome_wrap').evaluate(el => { el.parentElement.hidden = false; });
+  assert.equal(await bg('.umome_wrap textarea'), surface);
+  assert.equal(await color('.umome_wrap .on'), 'rgb(146, 177, 255)');
+  assert.equal(await color('.memo_list .mone'), 'rgb(32, 144, 96)');
+  await panel.click('input[value=light]');
+  await page.waitForSelector('html[data-dcr-theme=light]');
+  assert.equal(await bg('.user_data_list'), light);
+  assert.equal(await bg('.memo_sel .sel_color'), 'rgb(32, 160, 128)');
+  assert.equal(await color('.memo_list .mone'), 'rgb(32, 144, 96)');
+  assert.equal(await field.inputValue(), '입력한 메모');
+  assert.equal(await field.evaluate(el => getComputedStyle(el).color), 'rgb(25, 28, 32)');
+  await panel.click('#enabled');
+  await page.waitForSelector('html:not([data-dcr-theme])');
+  assert.equal(await field.inputValue(), '입력한 메모');
+  assert.equal(await field.evaluate(el => getComputedStyle(el).color), 'rgb(51, 51, 51)');
+  assert.equal(await layer.evaluate(el => getComputedStyle(el).position), 'absolute');
+  await page.setViewportSize({ width:1440, height:950 });
+  await panel.click('#enabled');
+  await panel.click('input[value=dark]');
+
   for (const path of ['board/write', 'mini/board/write/', 'person/board/modify/', 'mgallery/board/write/']) {
     const guest = path.startsWith('mgallery/');
     await open(path + '?id=garden' + (guest ? '&guest=1' : ''));
@@ -199,7 +276,7 @@ try {
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
   assert.deepEqual(errors, []);
-  console.log('Gallery directories, post actions, writing, editing and theme restoration passed');
+  console.log('Gallery directories, post actions, user memos, writing, editing and theme restoration passed');
 } finally {
   await context.close();
 }

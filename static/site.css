@@ -304,7 +304,7 @@ html[data-dcr-theme] {
   .dcwrap .gall_tit .reply_num { font:600 13px/1.4 var(--font) !important; color:var(--accent) !important; margin:0 !important }
   .dcwrap table.gall_list tbody td.gall_num { display:none }
   .dcwrap table.gall_list tbody td.gall_writer { max-width:200px; text-align:left }
-  .dcwrap table.gall_list td.gall_writer :is(.nickname,em,.ip) { font-size:12.5px !important; color:var(--mute) !important; font-weight:400 }
+  .dcwrap table.gall_list td.gall_writer :is(.nickname,em,.ip):not(.memo,.user_data *) { font-size:12.5px !important; color:var(--mute) !important; font-weight:400 }
   .dcwrap table.gall_list td.gall_writer .ip { font-size:11px !important; color:var(--quiet) !important }
   .dcwrap table.gall_list td.gall_writer .addbox { height:auto !important; line-height:18px }
   .dcwrap table.gall_list td.gall_date { order:2 }
@@ -476,7 +476,7 @@ html[data-dcr-theme] {
   .dcwrap .gallview_head .title { position:relative; height:auto !important; min-height:38px; line-height:1.45; margin-bottom:14px; padding:0 46px 0 0; overflow:visible; white-space:normal; word-break:keep-all; overflow-wrap:anywhere }
   .dcwrap .gallview_head .title :is(.title_subject,.title_headtext) { font:700 calc(var(--copy) + 11px)/1.42 var(--font) !important; color:var(--ink) !important; letter-spacing:-1px }
   .dcwrap .gallview_head .title .title_headtext { color:var(--accent) !important; font-size:calc(var(--copy) + 2px) !important; margin-right:5px; vertical-align:2px }
-  .dcwrap .gallview_head .gall_writer :is(span,a,em) { color:var(--mute) !important; font-size:13px; line-height:21px }
+  .dcwrap .gallview_head .gall_writer :is(span,a,em):not(.memo,.user_data *) { color:var(--mute) !important; font-size:13px; line-height:21px }
   .dcwrap .gallview_head .gall_writer .nickname em { color:var(--ink) !important; font-weight:600 }
   .dcwrap .gallview_head .gall_comment a { background:none !important; border:0; padding:0; color:var(--accent) !important }
   .dcwrap .view_content_wrap .writing_view_box { padding:12px 0 0; width:100% !important; max-width:100% !important; float:none !important }
