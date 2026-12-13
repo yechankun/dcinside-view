@@ -518,12 +518,12 @@ html[data-dcr-theme] {
   .dcwrap .comment_wrap .comment_count :is(button,a) { background-color:transparent !important; color:var(--text) !important }
   .dcwrap .comment_wrap .comment_count :is(.on,button:hover,a:hover) { color:var(--accent) !important }
   .dcwrap .comment_wrap .comment_box,.dcwrap .comment_wrap .cmt_list { border-color:var(--edge) !important }
-  .dcwrap .comment_wrap :is(.reply_box,.reply_list,.reply_box li,.cmt_list > li) { width:auto !important; min-width:0; box-sizing:border-box; max-width:100% !important }
+  .dcwrap .comment_wrap :is(.reply_box,.reply_list,.reply_list > li,.cmt_list > li) { width:auto !important; min-width:0; box-sizing:border-box; max-width:100% !important }
   .dcwrap .cmt_power_link { overflow:hidden }
   .dcwrap .view_ad_wrap .power_link { width:100% !important; min-width:0 !important; overflow:hidden }
   .dcwrap .dcfoot :is(.info_policy,.copyright) { width:auto !important; height:auto !important; white-space:normal; line-height:2 }
   .dcwrap .comment_wrap :is(.usertxt,.cmt_txtbox p) { font-size:calc(var(--copy) - 2px) !important; line-height:1.7 !important; max-width:100% !important }
-  .dcwrap .comment_wrap :is(.reply_box,.reply_list,.reply_box li), .dcwrap .cmt_write_box { background:var(--surface) !important; border-color:var(--edge) !important; max-width:100% }
+  .dcwrap .comment_wrap :is(.reply_box,.reply_list,.reply_list > li), .dcwrap .cmt_write_box { background:var(--surface) !important; border-color:var(--edge) !important; max-width:100% }
   .dcwrap .cmt_write_box .cmt_txt_cont { margin:0 0 0 154px !important; min-width:0; float:none !important }
   .dcwrap .cmt_write_box:not(:has(> .fl)) .cmt_txt_cont { margin-left:0 !important }
   .dcwrap .cmt_write_box :is(.cmt_write,.user_info_input,input,textarea) { color:var(--ink) !important; background-color:var(--paper) !important; border-color:var(--edge) !important; border-radius:3px; max-width:100% !important; box-sizing:border-box }

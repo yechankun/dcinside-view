@@ -49,6 +49,26 @@ const actions = both => `
       <aside class="dc-ai-poll-tip">투표 안내</aside>
     </div>
   </div>`;
+const picker = `
+  <div class="cmt_cont_bottm"><div class="dccon_guidebox">
+    <div class="pop_wrap" style="left:0"><div class="pop_content dcconlayer edit">
+      <div class="dccon_list_wrap">
+        <div class="doublecon_wrap daewangcon">
+          <span class="checkbox"><label>더블콘</label></span>
+          <span class="checkbox round blue"><label class="round_label"><em class="inr">즐겨찾기</em></label></span>
+        </div>
+        <div class="inner"><div class="dccon_tab_btnbox">
+          <button class="btn_dccon_prev"></button>
+          <ul class="tab_btnlist"><li class="recent_li"></li>
+            <li class="li_pack on"><button class="dccon_btn"><span class="frame"></span></button></li>
+            ${'<li class="li_pack"><button class="dccon_btn"></button></li>'.repeat(9)}
+          </ul>
+          <button class="btn_dccon_next"></button>
+        </div></div>
+        <ul class="dccon_list">${'<li class="list_li"><button class="img_dccon"></button></li>'.repeat(6)}</ul>
+      </div>
+    </div></div>
+  </div></div>`;
 const form = guest => `
   <section><header><div class="page_head"><div class="fl"><h2>갤러리</h2></div></div></header>
     <div id="write_wrap"><form id="write">
@@ -124,6 +144,18 @@ try {
         .note-toolbar,.note-editable,.note-statusbar,.note-dropdown-menu {background:white!important}
         .mini_new .tit {background:#beb0d1;color:white}
         .mandudel .user_option li > span,.user_info_input.id label,.user_info_input input[readonly] {background:#f3f3f3;color:#999}
+        .user_info_input {width:140px;height:30px;border:1px solid #ccc}
+        .user_info_input label,.user_info_input input {display:block;height:28px;padding:1px 7px}
+        .cmt_cont_bottm {width:410px}
+        .dccon_guidebox {position:relative;width:250px}
+        .dccon_guidebox .pop_wrap {position:absolute}
+        .dcconlayer {width:638px}
+        .doublecon_wrap label,.round_label em {color:#333}
+        .dccon_tab_btnbox,.tab_btnlist,.recent_li,.btn_dccon_prev,.btn_dccon_next {background:white!important}
+        .dcconlayer.edit .tab_btnlist {box-sizing:border-box;width:639px;padding:0 39px}
+        .tab_btnlist li {width:51px;height:50px}
+        .dccon_list li {float:left;margin-left:5px}
+        .img_dccon {width:100px;height:100px}
         .user_data_list,.user_data_list .bg_grey,.memo_sel .boxc {background:white;color:#333}
         .memo_sel {width:478px;color:#555}
         .memo_sel .intxt,.umome_wrap textarea {background:#3b3b3b;color:#333}
@@ -171,15 +203,39 @@ try {
     await page.click('.btn_recom_up');
     assert.equal(await page.textContent('.up_num'), '4');
     assert.ok(await page.isVisible('.btn_share'));
-    await page.locator('.view_comment').evaluate(el => el.insertAdjacentHTML('beforeend',
-      '<div class="reply_box"><div class="user_info_input id"><input readonly value="ㅇㅇ"></div></div>'));
+    await page.locator('.view_comment').evaluate(el => el.insertAdjacentHTML('beforeend', `
+      <div class="comment_wrap"><div class="reply_box"><ul class="reply_list"><li><div class="cmt_write_box small">
+        <div class="user_info_input id"><input readonly value="ㅇㅇ"></div>
+      </div></li></ul></div></div>`));
+    const writer = n === 1 ? '.view_comment > .cmt_write_box' : '.reply_box .cmt_write_box';
+    await page.locator(writer).evaluate((el, html) => el.insertAdjacentHTML('beforeend', html), picker);
+    await page.locator('.view_comment').evaluate((el, zoom) => { el.style.zoom = zoom; }, n === 1 ? '0.9' : '1');
     for (const sel of ['.user_info_input.id label','.nomem_nick input','.reply_box input']) {
-      assert.equal(await bg(sel), dark);
+      assert.equal(await bg(sel), 'rgba(0, 0, 0, 0)');
+      assert.equal(await bg(sel + ' >> ..'), dark);
+      assert.equal(await page.locator(sel).evaluate(el => getComputedStyle(el).color), 'rgb(211, 214, 220)');
+      assert.ok(await page.locator(sel).evaluate(el => {
+        const field = el.getBoundingClientRect(), box = el.parentElement.getBoundingClientRect();
+        return field.top - box.top >= 0.99 && box.bottom - field.bottom >= 0.99;
+      }), sel + ' should leave both borders visible');
+    }
+    for (const sel of ['.dccon_tab_btnbox','.tab_btnlist','.recent_li','.btn_dccon_prev','.btn_dccon_next']) {
+      assert.equal(await bg(sel), dark, sel);
+    }
+    for (const sel of ['.doublecon_wrap .checkbox:first-child label','.round_label .inr']) {
       assert.equal(await page.locator(sel).evaluate(el => getComputedStyle(el).color), 'rgb(211, 214, 220)');
     }
+    assert.equal(await page.locator('.tab_btnlist .on .frame').evaluate(el => getComputedStyle(el).borderColor), 'rgb(146, 177, 255)');
+    assert.ok(await page.locator('.cmt_cont_bottm').evaluate(el => {
+      const right = el.getBoundingClientRect().right;
+      const items = [...el.querySelectorAll('.li_pack,.list_li')];
+      return items.every(li => li.getBoundingClientRect().right <= right && li.offsetWidth > 0);
+    }), 'Pack tabs and stickers should fit the toolbar');
     await panel.click('input[value=light]');
     await page.waitForSelector('html[data-dcr-theme=light]');
-    assert.equal(await bg('.user_info_input.id label'), light);
+    assert.equal(await bg('.view_comment > .cmt_write_box .user_info_input.id'), light);
+    assert.equal(await bg('.tab_btnlist'), light);
+    assert.equal(await page.locator('.round_label .inr').evaluate(el => getComputedStyle(el).color), 'rgb(48, 52, 59)');
     await panel.click('input[value=dark]');
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
@@ -276,7 +332,7 @@ try {
     await page.waitForSelector('html[data-dcr-theme=dark]');
   }
   assert.deepEqual(errors, []);
-  console.log('Gallery directories, post actions, user memos, writing, editing and theme restoration passed');
+  console.log('Gallery directories, post actions, nicknames, sticker pickers, user memos, writing, editing and theme restoration passed');
 } finally {
   await context.close();
 }

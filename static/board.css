@@ -58,18 +58,75 @@ html[data-dcr-theme] #top.dcwrap {
 /* Fixed nicknames use a label or a read-only field. Replies can be mounted
    outside the main comment form after the page has loaded. */
 html[data-dcr-theme] #top.dcwrap :is(.view_comment,.comment_wrap,.cmt_write_box,.reply_box) {
-  .user_info_input, .user_info_input.id > label, .user_info_input input {
-    color:var(--text) !important; background-color:var(--paper) !important; border-color:var(--edge) !important;
-    border-radius:3px; box-sizing:border-box;
+  .user_info_input {
+    height:30px; box-sizing:border-box; border:1px solid var(--edge) !important; border-radius:3px;
+    color:var(--text) !important; background-color:var(--paper) !important;
   }
+  /* At fractional zoom a rounded border can leave less than 28px inside. */
   .user_info_input.id > label, .user_info_input input:not([type=hidden]) {
-    width:100% !important; max-width:100%; height:28px; line-height:26px;
-    -webkit-text-fill-color:var(--text) !important; opacity:1;
+    width:100% !important; max-width:100%; height:100% !important; box-sizing:border-box;
+    padding-block:0; line-height:normal; align-content:center; border:0; background:transparent !important;
+    color:var(--text) !important; -webkit-text-fill-color:var(--text) !important; opacity:1;
   }
   .user_info_input.id > label :is(span,em,strong) { color:inherit !important; background-color:transparent !important }
   .user_info_input input::placeholder { -webkit-text-fill-color:var(--mute); color:var(--mute); opacity:1 }
   .user_info_input input:autofill { -webkit-box-shadow:0 0 0 100px var(--paper) inset !important }
   .user_info_input:focus-within { border-color:var(--accent) !important }
+}
+
+/* Anchor the picker to the whole comment toolbar so both page controls
+   fit in narrow reading panes. */
+html[data-dcr-theme] #top.dcwrap .cmt_write_box {
+  .cmt_cont_bottm:has(.dcconlayer) { position:relative }
+  .dccon_guidebox:has(> .pop_wrap > .dcconlayer) { position:static }
+  .dccon_guidebox > .pop_wrap:has(> .dcconlayer) {
+    width:min(640px,100%); box-sizing:border-box; border:1px solid var(--edge) !important;
+    background:var(--paper) !important; box-shadow:0 4px 16px #0002;
+  }
+  .dcconlayer.edit {
+    max-width:100%; color:var(--text) !important;
+    .dccon_list_wrap, .doublecon_wrap, .dccon_list_wrap > .inner,
+    .dccon_tab_btnbox, .tab_btnlist, .tab_btnlist > li, .btn_dccon_prev, .btn_dccon_next {
+      background-color:var(--paper) !important; border-color:var(--edge) !important;
+    }
+    .doublecon_wrap :is(.checkbox label,.round_label .inr,.round_label em,.txtbtn) { color:var(--text) !important }
+    .dccon_tab_btnbox, .tab_btnlist, .dccon_btn { width:100%; box-sizing:border-box }
+    .tab_btnlist { display:flex }
+    .tab_btnlist > li { min-width:0; border-color:transparent !important }
+    .dccon_btn { color:var(--text) !important }
+    .dccon_btn img {
+      display:block; width:min(40px,90%); height:auto; aspect-ratio:1; object-fit:contain; margin:auto; border-radius:3px;
+    }
+    .icon_dccon_recent {
+      width:min(22px,85%); height:auto; aspect-ratio:1; background:var(--mute) !important;
+      mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E") center/contain no-repeat;
+    }
+    .tab_btnlist li.weekly_line::after, .tab_btnlist li.on .frame {
+      left:-1px; width:calc(100% + 2px); box-sizing:border-box; pointer-events:none;
+    }
+    .tab_btnlist li.on .frame { top:0; height:100%; border:2px solid var(--accent) !important }
+    .tab_btnlist li.weekly_line::after { border-width:2px 0 0 }
+    .tab_btnlist li.on { background-color:var(--selected) !important }
+    :is(.dccon_btn,.btn_dccon_prev,.btn_dccon_next,.btn_dccon_setting,.btn_dccon_hot):is(:hover,:focus-visible) {
+      background-color:var(--hover) !important;
+    }
+    .dccon_list > .list_li { width:min(100px,calc(100% / 6 - 5px)) }
+    .list_li .img_dccon, .img_dccon :is(img,video) { width:100%; height:auto; aspect-ratio:1; object-fit:contain }
+    .dccon_list_btm { width:calc(100% - 5px); clear:both }
+    .dccon_list_paging { max-width:100% }
+    .dccon_list_paging :is(.page_num,.total_num) { color:var(--mute) !important }
+    .dccon_list_paging .now_num { color:var(--accent) !important }
+    .dccon_list_paging :is(.btn_prev,.btn_next) {
+      width:24px; height:24px; vertical-align:middle; color:var(--quiet) !important;
+    }
+    .dccon_list_paging button.on { color:var(--text) !important }
+    .dccon_list_paging button.on:hover { background:var(--hover); color:var(--accent) !important }
+    .dccon_list_paging :is(.icon_prev,.icon_next) {
+      display:block; margin:auto; width:7px; height:7px; background:none !important;
+      border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(135deg);
+    }
+    .dccon_list_paging .icon_next { transform:rotate(-45deg) }
+  }
 }
 
 /* DC inserts the author menu into the byline, even inside compact rows. */
