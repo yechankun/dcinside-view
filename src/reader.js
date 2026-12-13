@@ -85,7 +85,8 @@ function createIndex(source, choose, backToList) {
       const subject = post.outside ? '목록 밖' : post.subject === source.section?.category ? '' : post.subject;
       link.append(title);
       const meta = element('small');
-      for (const [kind, value] of [['subject', subject], ['author', post.author], ['date', post.date]]) {
+      const rank = !post.outside && post.rank ? post.rank + '위' : '';
+      for (const [kind, value] of [['rank', rank], ['subject', subject], ['author', post.author], ['date', post.date]]) {
         if (!value) continue;
         if (meta.childElementCount) meta.append(' · ');
         const part = element('span', value, 'dcr-' + kind);
@@ -197,6 +198,14 @@ function createPane(nav) {
     clearTimeout(timer);
     shell.removeAttribute('aria-busy');
     status.hidden = true;
+    // DC renders the same fixed notification in both documents. Let
+    // the frame show only the kinds the outer page cannot display
+    // (e.g. search has no notification UI). Share no message contents.
+    frame.contentWindow.postMessage({
+      type:'DCR_NOTICE_HOST',
+      replies:!!document.querySelector('.alarm_layer, .alarmPopup, #alarm-layer-tmpl, #alarm-popup-tmpl'),
+      best:!!document.querySelector('.rtbAlarmPopup, #rtb-alarm-tmpl'),
+    }, readingOrigins[0]);
     frame.style.visibility = 'visible';
     if (typeof event.data.gallery === 'string' && event.data.gallery) label.textContent = event.data.gallery.slice(0, 90);
   };
@@ -300,7 +309,13 @@ export function createReader(loadPosts, notify) {
       const current = source.posts.find(post => post.url === selected);
       const fresh = uniquePosts(result.posts);
       if (page) for (const post of fresh) post.page = page;
-      if (mode === 'prepend') {
+      if (source.feed?.ranking) {
+        // A ranking is one snapshot: ranks move and posts can drop out.
+        // Replace it as a unit, keeping the open article and its draft.
+        source.posts = includeCurrent(fresh, current);
+        index.populate(selected);
+        if (mode === 'ranking') index.reveal();
+      } else if (mode === 'prepend') {
         const seen = new Set(source.posts.filter(post => !post.outside).map(post => post.url));
         const added = fresh.filter(post => !seen.has(post.url));
         if (added.length) index.prepend(added, selected, previous);
@@ -344,7 +359,8 @@ export function createReader(loadPosts, notify) {
     } catch {
       if (!controller.signal.aborted) {
         retry = mode === 'append';
-        notify(mode === 'refresh' ? '목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.' : '페이지를 불러오지 못했습니다. 다시 시도하세요.');
+        if (mode === 'ranking') notify('전체 랭킹을 불러오지 못해 화면에 있던 순위만 표시합니다.');
+        else notify(mode === 'refresh' ? '목록을 갱신하지 못했습니다. 잠시 후 다시 시도하세요.' : '페이지를 불러오지 못했습니다. 다시 시도하세요.');
       }
     } finally {
       if (pending === controller) {
@@ -408,12 +424,13 @@ export function createReader(loadPosts, notify) {
         pager?.update(Boolean(pending));
       }
     }
-    if (source !== next) {
+    const entering = source !== next;
+    if (entering) {
       if (index) reset();
       source = next;
       source.posts = uniquePosts(source.posts);
       if (!source.feed) source.pages ??= readPages(document, source.list);
-      if (!source.pages && pageNumber(source.list) > 1) {
+      if (!source.feed && !source.pages && pageNumber(source.list) > 1) {
         const page = pageNumber(source.list);
         source.pages = { page, last:page };
       }
@@ -436,6 +453,7 @@ export function createReader(loadPosts, notify) {
       });
     }
     select(url, comments, push);
+    if (entering && source.feed?.ranking) loadList('ranking');
     return true;
   }
   const restore = event => {
@@ -478,6 +496,11 @@ export function frameControls() {
     if (event.source !== parent || event.origin !== location.ancestorOrigins[0]) return;
     if (event.data?.type === 'DCR_TOP') window.scrollTo(0, 0);
     if (event.data?.type === 'DCR_COMMENTS') scrollToComments();
+    if (event.data?.type === 'DCR_NOTICE_HOST') {
+      const root = document.documentElement;
+      root.toggleAttribute('data-dcr-local-replies', !event.data.replies);
+      root.toggleAttribute('data-dcr-local-best', !event.data.best);
+    }
   });
   // Ordinary outgoing links should not replace the embedded post and leave
   // the visible selection, URL and voice target out of sync.

@@ -298,8 +298,29 @@ function portalHeader(root, undo) {
   });
 }
 
+// The home page appends one fixed popup per reply, all at the same
+// coordinates. Keep the original links, animations and close handlers.
+function stackNotices(undo) {
+  if (!document.body.querySelector(':scope > #alarm-popup-tmpl, :scope > .alarmPopup.fixed')) return;
+  const stack = element('div', '', 'dcr-notices');
+  function collect() {
+    for (const popup of document.querySelectorAll('body > .alarmPopup.fixed')) {
+      if (!stack.isConnected) popup.before(stack);
+      stack.append(popup);
+    }
+  }
+  const observer = new MutationObserver(collect);
+  observer.observe(document.body, { childList:true });
+  collect();
+  undo.push(() => {
+    observer.disconnect();
+    stack.replaceWith(...stack.childNodes);
+  });
+}
+
 export function mountLayout() {
   const undo = [];
+  stackNotices(undo);
   const root = document.querySelector('.dcwrap');
   if (root) {
     navigation(root, undo);

@@ -231,6 +231,108 @@ async function checkSearchPull() {
   await page.close();
 }
 
+async function checkRanking() {
+  const page = await context.newPage();
+  const home = 'https://www.dcinside.com/';
+  const url = no => 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + no;
+  const block = (metric, rank, hidden = '') =>
+    `<ol class="rk-list" data-rk="${metric}" ${hidden}><li><a class="rk-row" href="${url(rank)}">
+      <span class="rk-no"><b>${rank}</b><span>995</span></span>
+      <span class="rk-tit"><span class="ell2">화면 제목 ${rank}</span><em class="rk-cmt">[7]</em></span>
+      <span class="rk-meta"><span class="ell">테스트</span><span class="num">12-13</span></span>
+    </a></li></ol>`;
+  const body = `<!doctype html><div class="dcwrap" id="top">${navigation}
+    <main class="main_content"><section class="left_content">
+      <section id="rtb10"><div class="rk-seg"><button class="on" data-rk="recom">최다 추천</button></div>
+        ${block('recom', 1)}${block('recom', 3, 'hidden')}${block('hit', 99, 'hidden')}</section>
+      <section id="rtb10-more">${block('recom', 2)}</section>
+      <a href="${url(999)}">아래 다른 목록</a>
+    </section></main></div>`;
+  await page.route(home, route => route.fulfill({ contentType:'text/html; charset=utf-8', body }));
+  const items = n => Array.from({ length:n }, (_, i) => ({ no:String(i + 1), rank:i + 1,
+    subject:'&quot;추천&quot; ' + (i + 1), total_comment:11, gall_name:'테스트', conv_copy_date:'12-14' }));
+  let snapshot = items(7);
+  const wait = Promise.withResolvers();
+  await page.route(home + 'main/realtime_best_rank**', async route => {
+    await wait.promise;
+    if (!snapshot) return route.fulfill({ status:503, body:'' });
+    await route.fulfill({ json:{ ranks:[{ rank_type:'hit', items:items(1) }, { rank_type:'recom',
+      items:[...snapshot].reverse().concat([snapshot[0], {no:'bad',subject:'오류'}]) }] } });
+  });
+  await page.goto(home);
+  await page.waitForSelector('[data-dcr-rail]');
+  await page.click('#rtb10-more a');
+  await ready(page, 2);
+  const links = page.locator('.dcr-entries > a');
+  assert.equal(await page.innerText('.dcr-context b'), '실시간 랭킹 · 최다 추천');
+  assert.deepEqual(await links.locator('strong').allTextContents(), [1,2,3].map(n => '화면 제목 ' + n + ' [7]'));
+  const draft = pane(page).locator('textarea');
+  await draft.fill('랭킹이 바뀌어도 그대로');
+  wait.resolve();
+  await page.waitForSelector('.dcr-refresh:enabled');
+  assert.equal(await links.count(), snapshot.length);
+  assert.equal(await links.first().locator('strong').innerText(), '"추천" 1 [11]');
+  assert.equal(await links.last().locator('.dcr-rank').innerText(), snapshot.length + '위');
+  assert.equal(await page.innerText('.dcr-position'), '2 / ' + snapshot.length);
+  snapshot = items(113);
+  await pull(page, page.locator('.dcr-entries'));
+  await links.nth(snapshot.length - 1).waitFor();
+  assert.equal(await links.count(), snapshot.length);
+  assert.equal(await links.last().getAttribute('href'), url(snapshot.length));
+  snapshot = items(1);
+  await page.click('.dcr-refresh');
+  await page.waitForSelector('.dcr-refresh:enabled');
+  assert.equal(await page.innerText('.dcr-position'), '목록 밖 / 1');
+  assert.equal(await links.locator('.dcr-rank').count(), snapshot.length);
+  snapshot = null;
+  await page.click('.dcr-refresh');
+  await page.waitForSelector('.dcr-refresh:enabled');
+  assert.equal(await links.count(), 2);
+  assert.equal(await draft.inputValue(), '랭킹이 바뀌어도 그대로');
+  await page.close();
+}
+
+async function checkNotices() {
+  const layer = '<div class="pop_wrap alarm alarm_layer" style="position:fixed;right:30px;bottom:30px;z-index:4001">' +
+    '<ul class="alarm_layer_list">' +
+    '<li class="one_noticewrap"><a class="one_notice_txt">[댓글] 새 글</a><button class="removeAlarm">닫기</button></li></ul></div>';
+  const inject = (doc, markup) => doc.locator('body').evaluate((el, html) => el.insertAdjacentHTML('beforeend', html), markup);
+  const list = await open(base + 'lists/?id=tech');
+  await list.waitForSelector('[data-dcr-tools]');
+  await inject(list, layer + '<div class="rtbAlarmPopup">실베</div>');
+  await list.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(list, 1);
+  await inject(pane(list), layer + '<div class="rtbAlarmPopup">실베</div>');
+  assert.equal(await list.locator('.alarm_layer:visible, .rtbAlarmPopup:visible').count(), 2);
+  assert.equal(await pane(list).locator('.alarm_layer:visible, .rtbAlarmPopup:visible').count(), 0);
+  await list.locator('.removeAlarm').evaluate(b => { b.onclick = () => b.closest('.alarm_layer').remove(); });
+  await list.click('.removeAlarm');
+  assert.equal(await list.locator('.alarm_layer').count(), 0);
+  assert.equal(await pane(list).locator('.alarm_layer:visible').count(), 0);
+  await list.close();
+  const results = await open('https://search.dcinside.com/post/q/test');
+  await results.waitForSelector('[data-dcr-tools]');
+  await results.locator('.tit_txt').first().click();
+  await ready(results, 1);
+  await inject(pane(results), layer);
+  await pane(results).locator('.alarm_layer').waitFor();
+  await results.close();
+  const main = await context.newPage();
+  await main.route('https://www.dcinside.com/', route => route.fulfill({ contentType:'text/html',
+    body:'<!doctype html><style>.fixed{position:fixed;right:30px;bottom:30px}</style><body>' +
+      '<div class="dcwrap" id="top">' + navigation + '</div><script type="text/template" id="alarm-popup-tmpl"></script>' }));
+  await main.goto('https://www.dcinside.com/');
+  await main.waitForSelector('[data-dcr-rail]');
+  const popup = '<div class="pop_wrap type1 alarmPopup fixed"><div class="pop_content one_noticewrap">새 댓글</div></div>';
+  await inject(main, popup.repeat(4));
+  const boxes = main.locator('.dcr-notices .alarmPopup');
+  await boxes.last().waitFor();
+  const positions = await boxes.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
+  assert.equal(positions.length, 4);
+  assert.ok(positions.every((r, i) => !i || r.top >= positions[i - 1].bottom));
+  await main.close();
+}
+
 async function checkRealtimeBest() {
   const page = await context.newPage();
   const home = 'https://www.dcinside.com/';
@@ -816,6 +918,8 @@ try {
   await checkPagination();
   await checkPull();
   await checkSearchPull();
+  await checkRanking();
+  await checkNotices();
   await checkRealtimeBest();
   await checkCategories();
   for (const page of [results, home]) {

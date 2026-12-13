@@ -142,7 +142,11 @@ export function navigation(source, index, choose, backToList, comments, refreshL
     select(url) {
       const { posts } = source;
       at = posts.findIndex(post => post.url === url);
-      position.textContent = (at + 1) + ' / ' + posts.length;
+      // The current article can drop out of a live ranking while it is
+      // being read. Its pinned link isn't another place in the ranking.
+      const ranked = source.feed?.ranking && posts.at(-1)?.outside;
+      const count = ranked ? posts.length - 1 : posts.length;
+      position.textContent = (ranked && posts[at]?.outside ? '목록 밖' : at + 1) + ' / ' + count;
       full.href = postAddress(source, url, posts[at]?.page);
       for (const [button, post, name] of [[previous, posts[at - 1], '이전 글'], [next, posts[at + 1], '다음 글']]) {
         button.disabled = !post;

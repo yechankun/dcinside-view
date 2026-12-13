@@ -39,8 +39,75 @@ function realtimeSource(feed) {
   return { list: location.href, label: '실시간 베스트', feed: { realtime: true, excluded }, posts, pages: { page, last } };
 }
 
+// The home page splits one ranking into upper/lower blocks and mounts
+// additional pages lazily. A cached block from another metric is not part
+// of this ranking, even if the same post appears in both.
+function rankingSource(link) {
+  const main = document.getElementById('rtb10');
+  if (!main) return;
+  const type = link.closest('.rk-list')?.dataset.rk ||
+    main.querySelector('.rk-seg [aria-pressed=true], .rk-seg .on')?.dataset.rk;
+  if (!type) return;
+  const control = [...main.querySelectorAll('.rk-seg [data-rk]')].find(el => el.dataset.rk === type);
+  const metric = control?.textContent.trim();
+  const posts = [];
+  for (const block of document.querySelectorAll(':is(#rtb10,#rtb10-more) .rk-list')) {
+    if (block.dataset.rk ? block.dataset.rk !== type : !block.getClientRects().length) continue;
+    for (const row of block.querySelectorAll('a.rk-row[href]')) {
+      const url = address(row);
+      const title = row.querySelector('.rk-tit')?.cloneNode(true);
+      title?.querySelector('.rk-cmt')?.remove();
+      if (!url || !title?.textContent.trim()) continue;
+      const text = selector => row.querySelector(selector)?.textContent.trim() || '';
+      const rank = Number(text('.rk-no b'));
+      posts.push({ url, title:feedText(title.textContent), subject:text('.rk-meta .ell'), date:text('.rk-meta .num'),
+        rank:Number.isSafeInteger(rank) && rank > 0 ? rank : undefined,
+        replies:Number(text('.rk-cmt').replace(/\D/g, '')) || 0,
+        thumbnail:thumbnailURL(row.querySelector('.rk-img img')?.src) });
+    }
+  }
+  return { list:location.href, label:['실시간 랭킹', metric].filter(Boolean).join(' · '),
+    feed:{ ranking:type }, posts:posts.sort(byRank) };
+}
+
+function byRank(a, b) {
+  return (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER);
+}
+
+// JSON titles sometimes still contain escaped quotes. Decode text only.
+const entities = { amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", '#39':"'", '#039':"'", nbsp:' ' };
+function feedText(value) {
+  return value.trim().replace(/&(amp|lt|gt|quot|apos|#0?39|nbsp);/g, (_, key) => entities[key]);
+}
+
 // Only use the post number from the feed to construct a gallery URL.
 // Titles and other server-provided text are rendered as text nodes.
+function bestPost(item) {
+  if (!/^\d+$/.test(item?.no) || typeof item.subject !== 'string' || !item.subject.trim()) return;
+  return {
+    url: 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + item.no,
+    thumbnail: thumbnailURL(item.thumb, 'https://www.dcinside.com/'),
+    title: feedText(item.subject).slice(0, 180), subject: String(item.gall_name || '').slice(0, 64),
+    date: String(item.conv_copy_date || '').slice(0, 18),
+    replies: Number(String(item.total_comment || '').replace(/\D/g, '')) || 0,
+  };
+}
+
+function rankingPosts(data, type) {
+  const group = Array.isArray(data?.ranks) && data.ranks.find(entry => entry?.rank_type === type);
+  if (!Array.isArray(group?.items)) throw new Error('Missing ranking');
+  const posts = [];
+  for (const item of group.items) {
+    const post = bestPost(item);
+    if (!post) continue;
+    const rank = Number(item.rank);
+    if (Number.isSafeInteger(rank) && rank > 0) post.rank = rank;
+    posts.push(post);
+  }
+  if (!posts.length) throw new Error('Missing ranked posts');
+  return { posts:posts.sort(byRank) };
+}
+
 function realtimePage(data, requested) {
   const page = Number(data?.page), last = Number(data?.total_pages);
   if (page !== requested || !Number.isSafeInteger(last) || last < page || !Array.isArray(data.items)) {
@@ -49,14 +116,8 @@ function realtimePage(data, requested) {
   const cards = Array.isArray(data.cards) ? data.cards : [];
   const posts = [];
   for (const item of [...cards, ...data.items]) {
-    if (!/^\d+$/.test(item?.no) || typeof item.subject !== 'string' || !item.subject.trim()) continue;
-    posts.push({
-      url: 'https://gall.dcinside.com/board/view/?id=dcbest&no=' + item.no,
-      thumbnail: thumbnailURL(item.thumb, 'https://www.dcinside.com/'),
-      title: item.subject.trim().slice(0, 180), subject: String(item.gall_name || '').slice(0, 64),
-      date: String(item.conv_copy_date || '').slice(0, 18),
-      replies: Number(String(item.total_comment || '').replace(/\D/g, '')) || 0,
-    });
+    const post = bestPost(item);
+    if (post) posts.push(post);
     if (posts.length === 100) break;
   }
   if (!posts.length) throw new Error('Missing real-time best posts');
@@ -64,6 +125,8 @@ function realtimePage(data, requested) {
 }
 
 export function feedSource(link) {
+  if (location.origin === 'https://www.dcinside.com' && link.matches('a.rk-row') &&
+      link.closest(':is(#rtb10,#rtb10-more) .rk-list')) return rankingSource(link);
   const feed = link.closest('.rtb-page, .tab_container, .left_content');
   if (!feed || !link.closest('.main_content, #container')) return;
   if (location.origin === 'https://www.dcinside.com' && feed.matches('.rtb-page') && feed.closest('.rtb-list')) {
@@ -145,7 +208,9 @@ export async function fetchPosts(source, settings, signal) {
   const list = new URL(source.list);
   if (list.origin !== location.origin || postURL(list.href)) throw new Error('Invalid list address');
   const realtime = source.feed?.realtime && list.origin === 'https://www.dcinside.com';
-  const target = realtime ? new URL('/main/realtime_best_page', list) : list;
+  const ranking = source.feed?.ranking && list.origin === 'https://www.dcinside.com';
+  const target = ranking ? new URL('/main/realtime_best_rank?type=all', list) :
+    realtime ? new URL('/main/realtime_best_page', list) : list;
   if (realtime) {
     target.searchParams.set('page', source.requestedPage);
     target.searchParams.set('_dcbest', '10');
@@ -153,10 +218,11 @@ export async function fetchPosts(source, settings, signal) {
   }
   const response = await fetch(target, {
     mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
-    headers: realtime ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } : undefined,
+    headers: realtime || ranking ? { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } : undefined,
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
   });
   if (!response.ok) throw new Error('List request failed');
+  if (ranking) return rankingPosts(await response.json(), source.feed.ranking);
   if (realtime) return realtimePage(await response.json(), source.requestedPage);
   const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
   if (source.feed) {

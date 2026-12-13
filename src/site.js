@@ -518,7 +518,9 @@ function updatePage(next) {
     article?.button.remove();
     article = null;
     toast?.remove();
-    for (const key of ['theme', 'size', 'compact', 'embedded', 'compose', 'portal']) document.documentElement.removeAttribute('data-dcr-' + key);
+    for (const key of ['theme', 'size', 'compact', 'embedded', 'compose', 'portal', 'local-replies', 'local-best']) {
+      document.documentElement.removeAttribute('data-dcr-' + key);
+    }
     return;
   }
   if (next.context) previousList = next.context;
