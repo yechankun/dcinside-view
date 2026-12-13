@@ -715,9 +715,9 @@ html[data-dcr-theme] {
   .dcwrap #container > .category_listwrap {
     width:100%; max-width:100%;
     & > section { min-width:1050px; width:100% }
-    .cate_wrap, .cate_box { width:100%; box-sizing:border-box }
-    .cate_box { display:flex }
-    .cate_box > .section_cate {
+    .cate_wrap, .cate_box, .dcr-directory-row { width:100%; box-sizing:border-box }
+    .cate_box, .dcr-directory-row { display:flex }
+    :is(.cate_box,.dcr-directory-row) > .section_cate {
       display:flex; flex:auto; flex-wrap:wrap; align-content:flex-start; min-width:0;
       & > .cate_tit { flex:0 0 100%; box-sizing:border-box }
       /* The nonzero basis keeps even the first column below the title.
@@ -726,6 +726,25 @@ html[data-dcr-theme] {
       .cate :is(ul,li,li > a) { width:auto !important; min-width:0; max-width:100%; box-sizing:border-box }
       .cate li > a { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
       .under_paging { width:100% }
+    }
+    /* Most of the directory is below the fold. Skip whole rows while
+       parsing, but let an open native popup extend past its row. */
+    .cate_gall_box :is(.cate_box,.dcr-directory-row) {
+      content-visibility:auto;
+      contain-intrinsic-block-size:auto 16rem;
+      &:has(> .section_cate > .pop_wrap:not([style*="display:none"],[style*="display: none"])) {
+        content-visibility:visible;
+      }
+    }
+    /* Let the tallest visible column size the row. Keep native paging
+       controls clear of the last link, including on shorter pages. */
+    .dcr-directory-row:not(:first-child), .cate_bind:not(:first-child) > .dcr-directory-row {
+      border-top:1px solid var(--line);
+    }
+    .dcr-directory-row {
+      & > .section_cate > .cate { height:auto !important; padding-bottom:0 }
+      & > .section_cate:has(> .under_paging) { padding-bottom:36px }
+      & > .section_cate > .cate.firstcell { border-left:0 }
     }
     @media (max-width:1100px), (1240px < width <= 1360px) { overflow-x:auto; scrollbar-width:thin }
   }
@@ -856,7 +875,7 @@ html[data-dcr-theme] {
     .dcwrap .newvisit_history .btn_open { filter:invert(.8) }
     .dcwrap .dcr-topics h4, .dcwrap [data-dcr-picks] h3 { color:var(--ink) !important }
     .dcwrap [data-dcr-picks] a span { color:var(--mute) !important }
-    .dcwrap :is(.page_num,.cate_box,.comment_wrap) :is(.now_num,.total_num,button:not(.btn_blue,.btn_white),.empty) { color:var(--mute) !important }
+    .dcwrap :is(.page_num,.cate_box,.dcr-directory-row,.comment_wrap) :is(.now_num,.total_num,button:not(.btn_blue,.btn_white),.empty) { color:var(--mute) !important }
     .dcwrap iframe { color-scheme:light }
     .dcwrap .issuebox .minor_ranking_box .ranking { filter:invert(1) hue-rotate(180deg) }
     .dcwrap .issuebox .minor_ranking_box .btn_mgall_dcp { color:#3448ae !important }

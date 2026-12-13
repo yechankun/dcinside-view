@@ -404,7 +404,7 @@ html[data-dcr-theme] {
     .mini_infotxt :is(.txt,.tit), .newmgall_list a, .up_mgall_list a, .btn_upmgall_more { color:var(--text) !important }
     :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.allandrank) a:hover,
     :is(.category_listwrap,.cate_wrap,.mgall_list_wrap,.allandrank) a:hover :is(span:not(.sp_img),strong) { color:var(--accent) !important }
-    :is(.mgall_list_wrap,.mini_list_wrap,.hot_gall_box) .box_head, .cate_box .cate_tit, .section_cate .btn_box.under_paging {
+    :is(.mgall_list_wrap,.mini_list_wrap,.hot_gall_box) .box_head, :is(.cate_box,.dcr-directory-row) .cate_tit, .section_cate .btn_box.under_paging {
       background:var(--surface) !important; color:var(--ink) !important; border-color:var(--line) !important;
     }
     .section_cate .list_num { color:var(--mute) !important }

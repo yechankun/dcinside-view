@@ -622,6 +622,77 @@ async function checkDirectoryPaint() {
   await page.close();
 }
 
+// The ranking request and the site's synchronous column measurements
+// start together. Hold the former independently of the parser and check
+// actual clicks in both phases, without a wall-clock performance limit.
+async function checkDirectoryControls() {
+  const page = await context.newPage();
+  const url = 'https://gall.dcinside.com/';
+  const parser = Promise.withResolvers(), ranking = Promise.withResolvers();
+  const rows = [1, 2, 3].map(n => '<li' + (n === 1 ? '' : ' style="display:none"') +
+    '><a href="' + link(n) + '">글 ' + n + '</a></li>').join('');
+  const body = `<!doctype html><div class="dcwrap" id="top">${navigation}<main id="container">
+    <article class="clear"><section class="left_content">
+      <div class="pageing_box"><b id="recomNum">1</b>/<span id="recomTotal">3</span>
+        <button id="recom_prev">이전</button><button id="recom_next"><em>다음</em></button></div>
+      <ul class="recomImg">${rows}</ul><ul class="recomTxt">${rows}</ul>
+      <div class="cate_box" id="other">인기 갤러리</div><div id="ranking"></div>
+    </section></article>
+    <script src="/sidebar.js"></script>
+    <article class="category_listwrap"><section class="cate_gall_box"><div class="cate_wrap" id="categ_listwrap">
+      <div class="cate_bind"><div class="cate_box block_line" id="underList">
+        <div class="section_cate"><div class="cate p_1">첫 페이지</div>
+          <div class="cate p_2" style="display:none"><a href="#gallery">두 번째 갤러리</a></div>
+          <div class="under_paging"><button id="changePage">다음</button></div>
+        </div>
+      </div></div><div class="cate_box"><div class="section_cate"><div class="cate">기타</div></div></div>
+    </div></section></article></main></div>
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const script = document.createElement('script');
+        script.src = '/slow-ranking.js';
+        document.head.append(script);
+        const columns = document.querySelectorAll('.category_listwrap .cate_box .cate');
+        document.body.dataset.measured = columns.length;
+        document.getElementById('recom_next').onclick = () => document.getElementById('recomNum').textContent = '원본';
+        document.getElementById('changePage').onclick = () => {
+          document.querySelector('.p_1').style.display = 'none';
+          document.querySelector('.p_2').style.display = '';
+        };
+      });
+    </script>`;
+  await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body }));
+  await page.route(url + 'sidebar.js', async route => { await parser.promise; await route.abort('blockedbyclient'); });
+  await page.route(url + 'slow-ranking.js', async route => {
+    await ranking.promise;
+    await route.fulfill({ contentType:'text/javascript', body:'document.getElementById("ranking").textContent = "순위";' });
+  });
+  try {
+    await page.goto(url, { waitUntil:'commit' });
+    await page.waitForSelector('.dcr-categories');
+    await page.click('#recom_prev');
+    assert.equal(await page.textContent('#recomNum'), '3');
+    await page.click('#recom_next em');
+    assert.deepEqual(await page.locator('.recomImg li:visible, .recomTxt li:visible').allTextContents(), ['글 1', '글 1']);
+    parser.resolve();
+    await page.waitForLoadState('domcontentloaded');
+    assert.equal(await page.getAttribute('body', 'data-measured'), '0');
+    assert.equal(await page.getAttribute('#other', 'class'), 'cate_box');
+    await page.click('.recomImg li:first-child a');
+    await ready(page, 1);
+    await page.click('.dcr-back');
+    await page.click('#recom_next');
+    assert.equal(await page.textContent('#recomNum'), '원본');
+    await page.click('#changePage');
+    await page.click('.p_2 a');
+    assert.equal(page.url(), url + '#gallery');
+    assert.equal(await page.textContent('#ranking'), '');
+  } finally { parser.resolve(); ranking.resolve(); }
+  await page.waitForLoadState('load');
+  assert.equal(await page.textContent('#ranking'), '순위');
+  return page;
+}
+
 async function checkCategories() {
   const page = await context.newPage();
   const item = (n, image, hidden) => '<li' + (hidden ? ' style="display:none"' : '') + '><a href="' + link(n) + '">' +
@@ -1004,6 +1075,7 @@ try {
   await checkSearchPull();
   await checkLateBody();
   await checkDirectoryPaint();
+  const directoryPage = await checkDirectoryControls();
   await checkRanking();
   await checkNotices();
   await checkRealtimeBest();
@@ -1045,6 +1117,9 @@ try {
   await ready(list, 1);
   await panel.click('#enabled');
   await list.waitForSelector('[data-dcr-rail]', { state: 'detached' });
+  await directoryPage.waitForSelector('#underList.cate_box.block_line');
+  assert.equal(await directoryPage.locator('.category_listwrap .cate_box .cate').count(), 3);
+  await directoryPage.close();
   assert.equal(list.url(), base + 'lists/?id=tech');
   assert.deepEqual(navigations, []);
   assert.equal(await list.evaluate(() => document.body.innerHTML), initial);

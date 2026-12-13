@@ -190,6 +190,21 @@ function categoryMenu(root, undo) {
   undo.push(() => nav.remove());
 }
 
+// gall_main's ready callback measures every .cate in each .cate_box,
+// temporarily laying out even the hidden pages. Opt just the directory
+// rows out before that callback. Keep .cate, page classes and IDs intact
+// so the site's paging, previews and "more" menus still own their nodes.
+function directoryRows(root, undo) {
+  if (location.hostname !== 'gall.dcinside.com' || location.pathname !== '/') return;
+  const directory = root.querySelector('#container > .category_listwrap .cate_wrap');
+  if (!directory) return;
+  const rows = directory.querySelectorAll(':scope > .cate_box, :scope > .cate_bind > .cate_box');
+  for (const row of rows) row.classList.replace('cate_box', 'dcr-directory-row');
+  undo.push(() => {
+    for (const row of rows) row.classList.replace('dcr-directory-row', 'cate_box');
+  });
+}
+
 // Posters use fixed pixel coordinates for the participation links. Resizing
 // the image does not resize its HTML map in Chrome.
 function fitEventLinks(main, undo) {
@@ -333,6 +348,7 @@ export function mountLayout(body) {
   stackNotices(body, undo);
   const root = document.querySelector('.dcwrap');
   if (root) {
+    directoryRows(root, undo);
     portalHeader(root, undo);
     galleryIntro(root, undo);
     // DC clears the guest password label after DOMContentLoaded.

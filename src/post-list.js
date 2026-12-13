@@ -142,6 +142,36 @@ export function feedSource(link) {
   };
 }
 
+function recommendationGroups(feed, last) {
+  return [...feed.querySelectorAll('.recomImg, .recomTxt')].map(group => {
+    const rows = [...group.querySelectorAll(':scope > li')];
+    return { rows, size: Math.ceil(rows.length / last) };
+  });
+}
+
+// The recommendations are already in the HTML, but the site connects
+// the arrows on DOM ready. Handle only that gap, never replay a click.
+export function pageEarlyRecommendations(target) {
+  const button = target.closest?.('#recom_next, #recom_prev');
+  if (!button || performance.getEntriesByType('navigation')[0]?.domContentLoadedEventStart !== 0) return false;
+  const feed = button.closest('#container .left_content');
+  const counter = feed?.querySelector('#recomNum');
+  const current = Number(counter?.textContent);
+  const last = Number(feed?.querySelector('#recomTotal')?.textContent);
+  if (!Number.isInteger(current) || !Number.isInteger(last) || last < 2 || current < 1 || current > last) return false;
+  const groups = recommendationGroups(feed, last);
+  if (!groups.length || groups.some(group => !group.size)) return false;
+  const step = button.id === 'recom_next' ? 1 : -1;
+  const page = (current - 1 + step + last) % last;
+  for (const { rows, size } of groups) {
+    rows.forEach((row, i) => { row.style.display = Math.floor(i / size) === page ? '' : 'none'; });
+  }
+  counter.textContent = String(page + 1);
+  feed.querySelector('#recom_prev')?.classList.toggle('on', page > 0);
+  feed.querySelector('#recom_next')?.classList.toggle('on', page < last - 1);
+  return true;
+}
+
 // Category recommendations use two parallel slides (photos and text).
 // Keep the two lists from one response together. Fetching each slide
 // separately could mix different rotations of the recommendations.
@@ -149,9 +179,7 @@ function categoryPosts(feed, base, requested) {
   const last = Number(feed.querySelector('#recomTotal')?.textContent) || 1;
   const page = requested || Number(feed.querySelector('#recomNum')?.textContent) || 1;
   const slides = [];
-  for (const group of feed.querySelectorAll('.recomImg, .recomTxt')) {
-    const rows = [...group.querySelectorAll(':scope > li')];
-    const size = Math.ceil(rows.length / last);
+  for (const { rows, size } of recommendationGroups(feed, last)) {
     for (const [i, row] of rows.entries()) {
       const link = row.querySelector('a[href*="/board/view"]');
       const url = link && address(link, base);

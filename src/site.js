@@ -8,7 +8,7 @@ import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
 import { pageNumber, pageURL as listPage, readPages } from './reader-pages.js';
 import { beforeInsert, onPull } from './list-scroll.js';
-import { feedSource, fetchPosts, readPost, selectPosts } from './post-list.js';
+import { feedSource, fetchPosts, pageEarlyRecommendations, readPost, selectPosts } from './post-list.js';
 
 let unmount;
 let unmountNavigation;
@@ -438,6 +438,11 @@ function scanPage() {
 
 function trackLink(event) {
   if (!reader || !ordinaryClick(event)) return;
+  if (home && document.readyState !== 'complete' && pageEarlyRecommendations(event.target)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   const link = event.target.closest?.('a[href]');
   if (!link || link.hasAttribute('download') || link.closest('[data-dcr-index], [data-dcr-pane-shell], .write_div, .view_comment')) return;
   const url = postURL(link.href);
