@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="media/dcview.png" width="100%" alt="디시뷰 · 글은 옆으로. 보플은 PC로. PC Chrome 126 이상">
+  <img src="media/dcview-hero.png" width="100%" alt="디시뷰 · 글은 옆으로. 보플은 PC로. PC Chrome 126 이상">
 </h1>
 
 <p align="center">
@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip"><img src="media/install.png" alt="디시뷰 최신 설치 ZIP 받기" width="204"></a>
   &nbsp;
-  <a href="#몇-년도-거요"><img src="media/watch.png" alt="27초 광고 보기" width="204"></a>
+  <a href="#몇-년도-거요"><img src="media/watch-27s.png" alt="27초 광고 보기" width="204"></a>
 </p>
 
 <p align="center">
