@@ -85,7 +85,7 @@ details{background:white;border-radius:12px;padding:14px 22px}summary{cursor:poi
 <section id="privacy"><h2>개인정보 보호</h2>${fields(sections[1][1])}<h2 style="margin-top:32px">데이터 사용 검토</h2>
 <p class="notes">${notice}</p><div class="list">${disclosures.map(([label,value])=>'<div class="row"><strong>'+label+'</strong><span>'+value+'</span></div>').join('')}</div><p>${certification}</p></section>
 <section id="review"><h2>심사자용 안내</h2><p>영문과 한글 중 한 가지를 복사하세요. 별도의 테스트 ID와 비밀번호는 필요하지 않습니다.</p>${fields(sections[2][1])}<p class="notes">PC 보이스리플은 비공식 앱 인증을 사용합니다. 디시인사이드나 Google의 별도 승인을 받았다고 표시하지 마세요. 첫 심사에서는 자동 게시 해제를 권합니다.</p></section>
-<section id="video"><details><summary>선택 사항 · 27초 광고와 자막</summary><p>${videoNote}</p><a href="04-optional-video/dcview.mp4">MP4 열기</a>　<a href="04-optional-video/dcview.ko.srt">한국어 자막</a>${fields(optionalVideo)}</details></section>
+<section id="video"><details><summary>선택 사항 · 34초 광고와 자막</summary><p>${videoNote}</p><a href="04-optional-video/dcview.mp4">MP4 열기</a>　<a href="04-optional-video/dcview.ko.srt">한국어 자막</a>${fields(optionalVideo)}</details></section>
 <footer><a href="03-text/listing.ko.txt">제출 문구 모음</a>　·　<a href="03-text/PRIVACY.md">방침 원문</a>　·　<a href="03-text/automation.md">자동화 안내</a></footer></main>
 <script>
 for(const button of document.querySelectorAll('article button'))button.onclick=async()=>{

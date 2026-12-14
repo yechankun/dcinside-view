@@ -9,7 +9,7 @@
 3. **02-images**의 128px 아이콘과 01~05 순서의 실제 화면 예시, 작은 홍보 타일과 대형 타일을 사용합니다. 캡처에는 로컬 예시 글과 직접 그린 풍경이 들어 있습니다. [등록정보 규격](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)을 참고하세요.
 4. **03-text**에 등록 문구와 영어·한국어 심사 절차를 넣었습니다. 개인정보처리방침에는 [공개 원문](https://github.com/yechankun/dcinside-view/blob/main/PRIVACY.md) 주소를 사용합니다. 개인정보 보호 답변과 실제 운영 방식을 대조한 뒤 게시자가 직접 확인합니다. [데이터 공개 안내](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) · [최소 권한과 데이터 처리](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
 5. 스토어판은 첫 음성 첨부 시에만 인증과 업로드용 사이트 6곳에 접근을 요청합니다. 앱 호환 인증은 비공식 방식입니다. [디시인사이드 이용약관](https://nstatic.dcinside.com/dc/w/policy/policy_index.html)과 해당 서비스의 이용 조건을 확인하고 필요한 경우 권리자나 운영자의 허락을 받으세요. 외부 서비스가 이 경로를 승인했다는 보장은 없습니다.
-6. **04-optional-video**에는 기존 27초 광고와 한국어 SRT가 들어 있습니다. 그림·음성의 홍보 사용 권한을 확인하기 전에는 [스토어의 지식재산 정책](https://developer.chrome.com/docs/webstore/program-policies/impersonation-and-intellectual-property)을 고려해 동영상 URL을 비워 두는 편을 권합니다.
+6. **04-optional-video**에는 34초 광고와 한국어 SRT가 들어 있습니다. 그림·음성의 홍보 사용 권한을 확인하기 전에는 [스토어의 지식재산 정책](https://developer.chrome.com/docs/webstore/program-policies/impersonation-and-intellectual-property)을 고려해 동영상 URL을 비워 두는 편을 권합니다.
 7. 추천 초깃값은 한국어, 무료, 공개, 대한민국입니다. [심사 후 공개 보류](https://developer.chrome.com/docs/webstore/publish)를 원하면 심사 요청 화면에서 자동 게시 체크를 해제하세요. 기존 압축해제 설치본과 스토어판은 ID와 로컬 데이터가 분리됩니다. 둘을 동시에 켜지 말고 이전 설정과 책갈피가 필요하면 기존 설치본을 삭제하기 전에 따로 기록하세요.
 
 ## 빌드와 검증
