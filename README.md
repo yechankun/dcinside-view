@@ -1,17 +1,98 @@
-# 디시뷰
+<h1 align="center">
+  <img src="media/dcview.png" width="100%" alt="디시뷰 · 목록은 그대로. 글은 옆으로. PC Chrome 126 이상">
+</h1>
 
-디시뷰는 디시인사이드 PC에서 글 목록과 본문을 나란히 보여 주는 비공식 Chrome 확장 프로그램입니다. 글을 바꿔도 목록과 스크롤 위치는 그대로 유지됩니다. 관심 키워드로 글을 골라 읽고, 나중에 볼 글을 저장하거나, 댓글에 보이스리플을 첨부할 수 있습니다.
+<p align="center">
+  <strong>“방금 읽던 글, 몇 페이지였더라?”</strong><br>
+  디시뷰는 디시인사이드 PC에서 글 목록 옆에 본문과 댓글을 열어 주는 비공식 Chrome 확장 프로그램입니다.
+</p>
 
-**[최신 설치 ZIP 다운로드](https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip)** · [릴리즈 내역](https://github.com/yechankun/dcinside-view/releases) · [문제 신고](https://github.com/yechankun/dcinside-view/issues) · [자동 테스트 및 배포](https://github.com/yechankun/dcinside-view/actions/workflows/release.yml)
+<p align="center">
+  <a href="https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip"><img src="media/install.png" alt="디시뷰 최신 설치 ZIP 받기" width="204"></a>
+  &nbsp;
+  <a href="#agi-떴다고"><img src="media/watch.png" alt="26초 광고 보기" width="204"></a>
+</p>
+
+<p align="center">
+  <a href="#설치하기">처음 설치하기</a>　·　<a href="#이렇게-써-보세요">사용법</a>　·　<a href="#자주-묻는-질문">자주 묻는 질문</a>　·　<a href="https://github.com/yechankun/dcinside-view/releases">업데이트 내역</a>
+</p>
+
+## AGI 떴다고?
+
+**젬짱**　“야, AGI 떴대!”<br>
+**지피짱**　“어? 그 글 어디 갔어?!”
+
+클짱이 디시뷰를 켜고 찾아낸 그 글. 제목 끝에 뭐가 하나 더 붙어 있는데… 🔊
+
+https://github.com/user-attachments/assets/62a1f857-065b-443b-ae00-205dd62957c8
+
+[광고 MP4 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.mp4) · [배경음악 〈물음표 하나〉 MP3 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/question-mark.mp3)
+
+> 특이점이 온다 갤러리의 마스코트가 출연하는 26초 팬 광고입니다. 캐릭터 목소리는 광고용으로 합성했어요. 보이스리플에는 직접 녹음한 목소리나 선택한 음성 파일이 들어갑니다.
 
 ## 설치하기
 
-1. [최신 릴리즈](https://github.com/yechankun/dcinside-view/releases/latest)에서 **`dcinside-view.zip`**을 내려받아 계속 사용할 폴더에 압축을 풉니다. GitHub가 제공하는 `Source code` 파일은 개발용입니다.
-2. Chrome 주소창에 `chrome://extensions/`를 입력하고 **개발자 모드**를 켭니다.
-3. **압축해제된 확장 프로그램을 로드합니다**를 누르고 `manifest.json`이 바로 들어 있는 폴더를 선택합니다.
-4. 열려 있던 디시인사이드 탭을 새로고침합니다. 왼쪽 메뉴와 분할 보기를 사용하려면 확장 아이콘에서 **디시 화면 개선**을 켜세요.
+**PC용 Chrome 126 이상**에서 사용할 수 있어요. Chrome의 개발자 모드로 직접 설치하며, Node.js는 필요 없어요.
 
-Chrome 126 이상에서 개발자 모드로 설치하는 비공식 확장 프로그램입니다. 설치 폴더는 그대로 두세요. 설치에 Node.js는 필요하지 않습니다.
+1. [**dcinside-view.zip**](https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip)을 받아 계속 사용할 폴더에 압축을 풉니다. 릴리즈의 `Source code`는 개발용입니다.
+2. Chrome 주소창에 `chrome://extensions/`를 입력하고 오른쪽 위 **개발자 모드**를 켭니다.
+3. **압축해제된 확장 프로그램을 로드합니다**를 누르고 `manifest.json`이 바로 보이는 폴더를 선택합니다.
+4. 열어 둔 디시인사이드 탭을 새로고침합니다. Chrome 툴바의 **확장 프로그램 → 디시뷰 → 화면 설정**에서 **디시 화면 개선**을 켭니다.
+
+> **처음에는 화면 개선이 꺼져 있어요.** 분할 보기는 위 스위치를 켜야 나타납니다. 보이스리플은 이 스위치를 꺼 둬도 쓸 수 있어요. 설치 폴더는 이후에도 옮기거나 지우지 마세요.
+
+## 이렇게 써 보세요
+
+### 왼쪽에서 고르면 오른쪽이 바뀝니다
+
+갤러리에서 **글 제목**을 누르고, 바로 다른 글도 골라 보세요. 목록과 스크롤 위치는 그대로 남고 오른쪽 본문과 댓글만 바뀝니다. 반응부터 궁금하면 제목 옆 **댓글 수**를 누르세요.
+
+<p align="center">
+  <img src="media/split.gif" width="100%" alt="왼쪽 글 목록에서 젬짱 근황과 AGI 떴음?을 차례로 누르자 오른쪽 본문과 댓글만 바뀝니다.">
+</p>
+
+*광고와 움직이는 예시는 사용법을 보여 주려고 그린 화면입니다. 실제 갤러리의 글이나 댓글을 가져오지 않았습니다.*
+
+### 원하는 글만 골라 읽기
+
+| 하고 싶은 일 | 이렇게 해 보세요 |
+| --- | --- |
+| AGI 소식 모아 보기 | **화면 설정 → 관심 키워드**에 `AGI, 논문`을 입력하고 목록에서 **관심글**을 누르세요. 제목에 해당 단어가 있는 글을 모아 줍니다. |
+| 공략은 보고 스포는 피하기 | **정보·후기**로 글을 추리고 **숨길 키워드**에 `스포`를 적으세요. 제목을 기준으로 숨기므로 본문 속 스포까지 막아 주지는 못합니다. |
+| 내일 다시 볼 글 찜하기 | 제목 옆 **책갈피**를 누르세요. 왼쪽 메뉴나 디시뷰 아이콘의 **저장한 글**에서 다시 열 수 있어요. |
+| 밤에 눈이 부실 때 | **화면 설정 → 테마 → 다크**를 선택하세요. 글자 크기와 화면 배율도 따로 고를 수 있어요. |
+
+### 목소리로 댓글 남기기
+
+1. 댓글창이나 답글창에서 **보이스리플**을 누릅니다.
+2. **녹음 시작**을 누르고 마이크를 허용하세요. **녹음 마치기**로 미리 듣거나, **음성 파일 선택**으로 기존 파일을 불러옵니다.
+3. **댓글에 음성 첨부**를 누르면 디시인사이드 서버로 음성이 올라갑니다. 원래 댓글창에서 내용을 확인하고 **등록**을 직접 눌러야 댓글이 게시됩니다.
+
+## 자주 묻는 질문
+
+<details>
+<summary><strong>글을 눌러도 화면이 안 나뉘어요.</strong></summary>
+
+**디시 화면 개선**이 켜져 있는지 확인하고 갤러리 목록에서 글 제목을 눌러 보세요. 창 너비가 900px 이하이거나 외부에서 연 글에 목록이 없으면 본문만 표시합니다. 새 탭에서 따로 읽고 싶다면 Ctrl+클릭이나 휠 클릭을 사용하세요.
+
+</details>
+
+<details>
+<summary><strong>글을 저장하면 나중에 원문이 지워져도 볼 수 있나요?</strong></summary>
+
+책갈피에는 제목, 주소, 저장 시각만 남습니다. 원문이 삭제되면 열 수 없습니다. 현재 Chrome 프로필에 최대 200개까지 저장되며 확장 프로그램을 삭제하면 함께 지워집니다.
+
+</details>
+
+<details>
+<summary><strong>녹음은 얼마나 길게 할 수 있나요?</strong></summary>
+
+60초가 되면 자동으로 멈춥니다. 마이크를 쓰기 어렵다면 20MB 이하, 60초 이내의 음성 파일을 선택하세요. 녹음이나 변환에 필요한 AAC 인코더가 없는 환경에서는 호환되는 2MB 이하 M4A 파일을 쓸 수 있습니다.
+
+</details>
+
+<details>
+<summary><strong>아이콘에 ↑가 떴어요. 어떻게 업데이트하나요?</strong></summary>
 
 ### 업데이트
 
@@ -24,6 +105,13 @@ Chrome 126 이상에서 개발자 모드로 설치하는 비공식 확장 프로
 **1.4.10 이하에서 1.4.11 이상으로 올릴 때**는 이벤트·디시몰·디시콘의 사이트 접근 권한이 추가되어 자동 설치가 멈춥니다. 1.4.6 이하에서는 카테고리 6곳의 권한도 추가됩니다. 이번 한 번은 [최신 설치 ZIP](https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip)을 풀어 **기존 설치 폴더**에 덮어쓰세요. `chrome://extensions/`에서 디시뷰의 새로고침 버튼을 누르고 디시 탭도 새로고침하세요. Chrome이 사이트 접근 권한을 요청하면 추가된 주소를 확인하세요.
 
 업데이트 버튼이 없거나 Chrome이 쓰기를 차단한 경우에도 같은 방법을 사용하세요. 설치 폴더 경로를 바꾸거나 확장 프로그램을 삭제하면 기존 설정과 저장한 글을 잃을 수 있습니다.
+
+</details>
+
+## 자세한 사용 설명서
+
+<details>
+<summary><strong>테마와 화면 배율, 갤러리별 화면</strong></summary>
 
 ## 화면과 글 찾기
 
@@ -44,6 +132,11 @@ Chrome 126 이상에서 개발자 모드로 설치하는 비공식 확장 프로
 - 본문 아래에는 추천 수와 공유·스크랩·신고 등의 버튼을 한 줄로 모았습니다. 창이 좁으면 다음 줄로 이어집니다. 추천 버튼을 가리던 투표 안내 말풍선은 숨기고 글쓰기의 투표 버튼은 유지합니다.
 - 글쓰기와 글 수정에도 같은 테마가 적용됩니다. 창 너비가 1050px 이상이면 제목과 본문 오른쪽에 임시 저장, 게시 설정, 취소와 등록을 모아 둡니다. 더 좁은 창에서는 한 열로 표시합니다.
 - 편집기, 임시 저장, 등록은 디시인사이드에서 처리합니다. 화면 개선 설정을 바꿔도 편집 중인 글은 그대로 유지됩니다. 탭을 새로고침하거나 닫기 전에는 임시 저장을 사용하세요.
+
+</details>
+
+<details>
+<summary><strong>분할 보기, 검색과 정렬, 관심글과 책갈피</strong></summary>
 
 ### 목록과 본문 함께 보기
 
@@ -85,6 +178,11 @@ Chrome 126 이상에서 개발자 모드로 설치하는 비공식 확장 프로
 
 오른쪽에는 디시의 실제 게시글과 댓글창을 불러옵니다. 다른 글로 이동하면 작성 중이던 댓글이 사라질 수 있습니다. 녹음 중 글을 바꾸면 새 글에는 음성을 첨부하지 않습니다. 이때는 녹음 창에서 **보이스리플 소스 복사**를 사용하세요. 글이 열리지 않으면 **다시 시도** 또는 **새 탭에서 열기**로 확인할 수 있습니다.
 
+</details>
+
+<details>
+<summary><strong>보이스리플과 답글, 파일 형식, 녹음 중 글을 바꿨을 때</strong></summary>
+
 ## 보이스리플 사용하기
 
 1. PC 게시글의 댓글창 또는 답글창에서 **보이스리플**을 누릅니다.
@@ -103,9 +201,14 @@ Chrome 126 이상에서 개발자 모드로 설치하는 비공식 확장 프로
 - 마이크 권한을 거부해도 파일 선택은 사용할 수 있습니다. 마이크는 녹음 정지·오류·녹음 창 닫기 시 해제합니다.
 - 갤러리의 댓글 작성 제한과 캡차는 원래 사이트에서 처리합니다.
 
+</details>
+
+<details>
+<summary><strong>데이터와 권한 · 어디에 무엇을 저장하나요?</strong></summary>
+
 ## 데이터와 권한
 
-PC 메인, 갤러리, 통합검색, 위 6개 카테고리와 이벤트·디시몰·디시콘의 HTTPS 주소에서 화면 개선 스크립트를 실행합니다. 카테고리에서는 해당 홈에서만 실행하고, 글을 열면 원래 갤러리 주소에서 본문과 댓글을 불러옵니다. 디시몰(`mall.dcinside.com`) 안에 디시콘(`dccon.dcinside.com`) 화면이 열리므로 두 주소에 접근합니다. 이 두 곳과 이벤트(`event.dcinside.com`)에는 테마와 화면 배치만 적용하며 게시글 리더와 보이스리플을 실행하지 않습니다.
+PC 메인, 갤러리, 통합검색, 게임·연예/방송·스포츠·교육/금융/IT·여행/음식/생물·취미/생활 카테고리와 이벤트·디시몰·디시콘의 HTTPS 주소에서 화면 개선 스크립트를 실행합니다. 카테고리에서는 해당 홈에서만 실행하고, 글을 열면 원래 갤러리 주소에서 본문과 댓글을 불러옵니다. 디시몰(`mall.dcinside.com`) 안에 디시콘(`dccon.dcinside.com`) 화면이 열리므로 두 주소에 접근합니다. 이 두 곳과 이벤트(`event.dcinside.com`)에는 테마와 화면 배치만 적용하며 게시글 리더와 보이스리플을 실행하지 않습니다.
 
 뒤로 가기와 앞으로 가기에 필요한 글 목록은 해당 화면의 메모리에 유지합니다. 브라우저 방문 기록에는 이동한 글 주소와 목록 식별자, 댓글 이동 여부를 기록합니다. 갤러리에서 수동 새로고침 후에도 목록을 복원할 수 있도록 마지막 목록의 링크, 최대 100개 글의 제목·주소·말머리·닉네임·시각·댓글 수·썸네일 주소, 필터·검색어·정렬·스크롤 위치를 브라우저 세션 메모리에 보관합니다. 마지막 이동에서 한 시간이 지나면 복원에 사용하지 않습니다. 해당 탭을 닫거나 화면 개선을 끄면 임시 목록을 지웁니다.
 
@@ -122,6 +225,11 @@ PC 메인, 갤러리, 통합검색, 위 6개 카테고리와 이벤트·디시�
 버전 확인에는 Chrome의 `alarms`와 GitHub의 공개 릴리즈 API를 사용합니다. GitHub 요청에는 디시 방문 기록, 키워드, 책갈피와 인증 정보를 넣지 않습니다. 업데이트 화면에서 자동 확인을 끄거나 설치 폴더 연결을 해제할 수 있습니다. Chrome이 발급한 폴더 핸들은 이 확장 프로그램의 IndexedDB에 저장됩니다.
 
 설치 버튼을 눌러야 `api.github.com`과 `release-assets.githubusercontent.com` 다운로드 권한을 요청합니다. 선택한 폴더에 임시 확인 파일을 만들고 지워 현재 Chrome이 로드한 경로인지 확인합니다. GitHub의 ZIP 크기와 SHA-256, 버전 및 파일 목록을 검사한 뒤 실행에 필요한 파일만 교체합니다. ZIP에 포함된 `source/`와 README는 직접 설치할 때만 갱신됩니다. 권한이나 실행 파일 구성이 달라지면 릴리즈 내용을 확인하고 직접 설치해야 합니다.
+
+</details>
+
+<details>
+<summary><strong>개발 환경, 검증, 자동 릴리즈와 라이선스</strong></summary>
 
 ## 개발과 검증
 
@@ -164,7 +272,7 @@ node tests/live-api.mjs --upload
 
 [GitHub Actions](https://github.com/yechankun/dcinside-view/actions/workflows/release.yml)가 `main`을 대상으로 하는 풀 리퀘스트와 `main` 푸시에서 빌드, 단위 테스트, Windows용 Chrome for Testing 브라우저 검증을 실행합니다. 테스트는 모의 페이지와 합성 음성을 사용합니다. 실제 인증과 음성 업로드는 실행하지 않습니다.
 
-- `main`에 확장 프로그램 코드, 정적 파일, 의존성, 빌드 도구나 라이선스 변경이 들어오면 검증 후 태그와 GitHub Release를 만듭니다. README, 테스트, 워크플로만 바뀐 경우에는 기존 릴리즈를 유지합니다. 같은 커밋을 다시 검증해도 릴리즈가 중복되지 않습니다.
+- `main`에 확장 프로그램 코드, 정적 파일, 의존성, 빌드 도구나 라이선스 변경이 들어오면 검증 후 태그와 GitHub Release를 만듭니다. README, 소개용 미디어, 테스트, 워크플로만 바뀐 경우에는 기존 릴리즈를 유지합니다. 같은 커밋을 다시 검증해도 릴리즈가 중복되지 않습니다.
 - 첫 릴리즈는 `v1.4.0`입니다. 이후에는 직전 릴리즈의 패치 번호가 자동으로 올라갑니다. 더 높은 버전으로 건너뛰려면 `package.json`, `package-lock.json`, `static/manifest.json`의 기준 버전을 함께 변경하세요.
 - 자동으로 정한 버전은 태그와 ZIP의 매니페스트, 동봉한 소스에 기록합니다. Git 태그를 체크아웃한 상태에서 빌드해도 그 태그의 버전을 사용합니다. 자동 배포는 별도의 버전 커밋을 `main`에 추가하지 않습니다.
 - 설치용 ZIP과 `dcinside-view.zip.sha256`을 함께 게시합니다. Windows에서는 `Get-FileHash .\dcinside-view.zip -Algorithm SHA256` 결과를 체크섬 파일의 값과 비교할 수 있습니다.
@@ -188,3 +296,9 @@ node tests/live-api.mjs --upload
 | `tests/`, `tools/` | 검증·빌드·ZIP 생성 |
 
 전체 확장프로그램은 GPL-3.0-only입니다. 의존성은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)와 `LICENSE`를 확인하세요. 앱 인증은 [dcinside.js](https://github.com/green1052/dcinside.js), M4A 컨테이너 생성은 [mp4-muxer](https://github.com/Vanilagy/mp4-muxer)를 사용합니다. 녹음·첨부 UI와 Chrome 연동은 이 프로젝트에 구현되어 있습니다. 디시인사이드의 공식 제품이 아닙니다.
+
+</details>
+
+---
+
+[최신 설치 ZIP 받기](https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip) · [문제 신고](https://github.com/yechankun/dcinside-view/issues) · [자동 테스트 및 배포](https://github.com/yechankun/dcinside-view/actions/workflows/release.yml) · [GPL-3.0](LICENSE)
