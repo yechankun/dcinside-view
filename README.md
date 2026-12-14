@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="media/dcview-hero.png" width="100%" alt="디시뷰 · 글은 옆으로. 보플은 PC로. PC Chrome 126 이상">
+  <img src="media/dcview-hero.png" width="100%" alt="디시뷰 · 더 편하게. 더 빠르게. PC Chrome 126 이상">
 </h1>
 
 <p align="center">
@@ -25,9 +25,9 @@
 
 작년에도 똑같이 말한 것 같다면, 소리를 켜고 클짱이 여는 글 세 개를 따라가 보세요.
 
-https://github.com/user-attachments/assets/3da3767a-3654-4302-b68b-3d5f83059839
+https://github.com/user-attachments/assets/9ebdc0d1-a0b3-4617-afe2-36c510a818a4
 
-[광고 MP4 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.mp4) · [배경음악 〈내년에도 내년〉 MP3 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/next-year.mp3)
+[광고 MP4 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.mp4) · [한국어 자막 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.ko.srt) · [배경음악 〈내년에도 내년〉 MP3 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/next-year.mp3)
 
 > 특이점이 온다 갤러리의 마스코트가 등장하는 27초 팬 광고입니다. 목소리는 광고용으로 합성했습니다. 영상과 아래 예시의 화면은 사용법을 보여 주기 위해 그렸고, 예전 댓글은 대사에 맞춰 재생했습니다.
 

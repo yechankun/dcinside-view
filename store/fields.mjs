@@ -71,5 +71,5 @@ export const disclosures = [
 export const releaseNote = '한국어 · 소셜 미디어 및 네트워킹 · 무료 · 공개 · 대한민국 우선';
 export const optionalVideo = [
   ['영상 제목','몇 년도 거요? | 디시뷰로 PC에서 글 읽고 보플 달기'],
-  ['영상 설명','세 번의 내년, 딱 하나의 질문.\n\n디시인사이드 PC에서 목록은 그대로 두고 다음 글을 바로 읽어 보세요. 댓글창에서 보이스리플도 녹음할 수 있습니다.\n\n설치와 사용법 '+project+'#readme\n비공식 확장 프로그램 디시뷰의 팬 제작 광고입니다. 캐릭터 대사에는 합성 음성을 사용했습니다.'],
+  ['영상 설명','세 번의 내년, 딱 하나의 질문.\n\n디시인사이드 PC에서 목록은 그대로 두고 다음 글을 바로 읽어 보세요. 댓글창에서 보이스리플도 녹음할 수 있습니다.\n\n디시뷰 · Chrome 웹 스토어 출시\nhttps://chromewebstore.google.com/detail/lfobehlnbmcifmnmllhnkcmgaobgkcem\n\n비공식 확장 프로그램 디시뷰의 팬 제작 광고입니다. 캐릭터 대사에는 합성 음성을 사용했습니다.'],
 ];
