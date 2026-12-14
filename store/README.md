@@ -30,27 +30,38 @@ npm run test:store:browser
 - `npm run store:images`는 스토어판 빌드 후 Windows, Noto Sans KR 환경에서 캡처와 홍보 이미지를 재생성합니다. 글과 음성을 외부로 전송하지 않습니다. 재생성 후 화면을 확인하고 `npm run store:kit`로 다시 묶습니다.
 - 스토어판은 GitHub 업데이트 로직, 폴더 접근, 알람과 GitHub 호스트 권한을 제외합니다. Chrome이 버전 갱신을 담당합니다. 기존 GitHub 수동 설치판은 자체 업데이트 경로와 설정 형식을 유지합니다.
 
-## 두 번째 버전부터 자동화 연결
+## 연동 확인과 업데이트
 
-1. 첫 항목이 게시되면 개발자 대시보드에서 게시자 ID와 항목 ID를 확인합니다. Chrome 웹 스토어 API를 Google Cloud에서 활성화하고 [OAuth 등록 절차](https://developer.chrome.com/docs/webstore/using-api)에 따라 권한이 있는 계정으로 `https://www.googleapis.com/auth/chromewebstore` 범위의 갱신 토큰을 발급합니다. OAuth 동의 화면이 테스트 상태이면 토큰 수명이 제한될 수 있습니다.
-2. GitHub 저장소의 Settings → Environments 에 `chrome-web-store` 환경을 만들고 main 배포만 허용합니다. 공개 저장소에서는 승인자를 지정할 수 있습니다. 아래 값은 해당 환경의 Variables와 Secrets로 분리합니다. 민감한 값을 채팅이나 코드에 넣지 마세요.
+[Chrome Web Store 워크플로](https://github.com/yechankun/dcinside-view/actions/workflows/webstore.yml)에서 `main`과 `check`를 선택하면 첫 게시 전에도 연동을 확인할 수 있습니다. GitHub CLI에서는 다음 명령을 사용하세요.
 
-| 구분 | 이름 | 값 |
-| --- | --- | --- |
-| Variable | CWS_PUBLISHER_ID | 게시자 설정의 ID |
-| Variable | CWS_ITEM_ID | 기존 항목의 소문자 32자리 확장 ID |
-| Secret | CWS_CLIENT_ID | Google OAuth 클라이언트 ID |
-| Secret | CWS_CLIENT_SECRET | Google OAuth 클라이언트 보안 비밀번호 |
-| Secret | CWS_REFRESH_TOKEN | 스토어 갱신 토큰 |
+```sh
+gh workflow run webstore.yml -R yechankun/dcinside-view --ref main -f mode=check
+```
 
-3. [Chrome Web Store 워크플로](https://github.com/yechankun/dcinside-view/actions/workflows/webstore.yml)의 Run workflow에서 main을 고릅니다. 최신 GitHub 릴리스 태그가 main의 이력에 있는지 검증하고 그 버전을 빌드합니다.
+검사에는 읽기 전용 범위의 단기 토큰을 사용합니다. 빌드와 업로드를 건너뛰고 `fetchStatus`로 게시자와 항목 ID를 대조합니다. 나머지 모드는 최신 GitHub 릴리스가 main 이력에 있는지 확인하고 해당 태그에서 패키지를 빌드합니다. 스토어에서 첫 버전을 게시한 뒤에만 더 높은 버전으로 업데이트할 수 있습니다.
 
 | 모드 | 결과 |
 | --- | --- |
 | build | 기본값입니다. 파일만 만들고 스토어에 연결하지 않습니다. |
+| check | 기존 항목을 조회하고 결과를 로그에 남깁니다. 초안은 바뀌지 않습니다. |
 | upload | 기존 항목의 미제출 초안을 새 ZIP으로 교체합니다. 검토를 시작하지 않습니다. |
 | review | 새 ZIP을 올리고 심사를 요청합니다. 승인이 나도 직접 게시하기 전까지 공개를 보류합니다. |
 
 동일한 버전을 두 모드로 반복 업로드하지 마세요. 이미 업로드한 초안은 대시보드에서 확인 후 심사를 요청하세요. 제출 중이거나 승인 대기, 정책 경고, 버전 충돌, 업로드 결과 불명 상태라면 직접 상태를 확인하세요. [업로드](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/media/upload) · [상태 조회](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/fetchStatus) · [심사 요청](https://developer.chrome.com/docs/webstore/api/reference/rest/v2/publishers.items/publish)
 
 **선택 사항**으로 저장소 수준의 Actions 변수 `CWS_AUTO_UPLOAD`를 `true`로 설정하면 main 푸시의 테스트와 GitHub 릴리스가 성공하고 해당 커밋에 새 태그가 생겼을 때 초안만 자동 교체합니다. 수동 편집한 초안이 있으면 덮어쓸 수 있으니 필요한 경우에만 켜세요. 비어 있거나 `false`이면 자동 전송은 꺼집니다. 스토어 심사 요청은 수동 review에서만 가능합니다.
+
+## 서비스 계정과 GitHub 인증 설정
+
+1. [Chrome 웹 스토어 서비스 계정 안내](https://developer.chrome.com/docs/webstore/service-accounts)에 따라 전용 Google Cloud 프로젝트에서 Chrome Web Store API를 켜고 서비스 계정을 만듭니다. 게시자 설정에 이 계정을 등록하면 해당 게시자의 모든 항목에 접근할 수 있습니다. 프로젝트 수준의 관리 역할과 비공개 키는 필요하지 않습니다.
+2. [Google Cloud 워크로드 아이덴티티 제휴](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)를 사용합니다. GitHub OIDC 공급업체에 저장소와 소유자의 숫자 ID, `refs/heads/main`, `chrome-web-store` 환경, 해당 저장소의 `.github/workflows/webstore.yml@refs/heads/main`, GitHub 호스팅 실행기와 두 실행 이벤트(`workflow_dispatch`, `workflow_run`) 조건을 모두 적용합니다. 서비스 계정에 대한 `roles/iam.workloadIdentityUser`는 그 풀의 `attribute.repository_id`가 해당 저장소 ID인 주 구성원에만 부여합니다.
+3. GitHub 저장소의 Settings → Environments에서 `chrome-web-store` 환경에 `main` 브랜치만 허용하고 다음 네 환경 변수를 등록합니다. 워크플로는 매번 10분짜리 토큰을 요청합니다. Google 비밀번호, 갱신 토큰, 서비스 계정 키 파일은 GitHub에 저장하지 않습니다.
+
+| 환경 변수 | 값 |
+| --- | --- |
+| CWS_PUBLISHER_ID | 스토어 게시자 설정의 ID |
+| CWS_ITEM_ID | 스토어 초안의 32자리 확장 ID |
+| CWS_WORKLOAD_IDENTITY_PROVIDER | `projects/프로젝트번호/locations/global/workloadIdentityPools/풀ID/providers/공급업체ID` |
+| CWS_SERVICE_ACCOUNT | 게시자에 연결한 서비스 계정 이메일 |
+
+연동을 해제하려면 스토어 게시자 설정에서 해당 서비스 계정 연결을 삭제하고 Google Cloud에서 전용 공급업체를 사용 중지하세요. GitHub 환경 변수 삭제만으로는 Google 쪽 권한이 회수되지 않습니다.

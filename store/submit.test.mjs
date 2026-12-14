@@ -5,7 +5,7 @@ import { update } from './submit.mjs';
 const env={CWS_MODE:'upload',CWS_ITEM_ID:'a'.repeat(32),CWS_PUBLISHER_ID:'test-publisher',CWS_CLIENT_ID:'test-client',CWS_CLIENT_SECRET:'test-only',CWS_REFRESH_TOKEN:'mock'};
 const current={publishedItemRevisionStatus:{state:'PUBLISHED',distributionChannels:[{crxVersion:'1.4.16'}]}};
 const archive=Buffer.from('unit-test');
-function fixture(replies,mode='upload') {
+function fixture(replies,mode='upload',options={}) {
   const calls=[];
   const send=async(url,options)=>{
     calls.push({url,options});
@@ -18,8 +18,42 @@ function fixture(replies,mode='upload') {
     if (reply instanceof Response) return reply;
     return Response.json({itemId:env.CWS_ITEM_ID,...reply});
   };
-  return {calls,run:()=>update({env:{...env,CWS_MODE:mode},version:'1.4.17',send,wait:async()=>{},archive})};
+  return {calls,run:()=>update({env:{...env,CWS_MODE:mode},version:'1.4.17',send,wait:async()=>{},archive,...options})};
 }
+const actionEnv={GITHUB_ACTIONS:'true',CWS_MODE:'check',CWS_ACCESS_TOKEN:'fake-token',
+  CWS_ITEM_ID:env.CWS_ITEM_ID,CWS_PUBLISHER_ID:env.CWS_PUBLISHER_ID};
+test('단기 토큰 연동 검사는 최초 초안도 ZIP 없이 GET 한 번으로 확인한다',async()=>{
+  const name='publishers/test-publisher/items/'+env.CWS_ITEM_ID;
+  for(const status of [{name},current,{submittedItemRevisionStatus:{state:'PENDING_REVIEW'}}]) {
+    const f=fixture([status],'check',{env:actionEnv,archive:undefined,version:undefined});
+    const message=await f.run();
+    assert.match(message,/Read-only check completed/);
+    assert.doesNotMatch(message,/fake-token/);
+    assert.equal(f.calls.length,1);
+    assert.equal(f.calls[0].url,'https://chromewebstore.googleapis.com/v2/'+name+':fetchStatus');
+    assert.equal(f.calls[0].options.method,'GET');
+    assert.equal(f.calls[0].options.body,undefined);
+  }
+});
+test('검사에서 인증 실패와 ID 불일치가 발생하면 민감한 응답을 출력하지 않고 중단한다',async()=>{
+  for(const status of [{itemId:'b'.repeat(32)},{name:'publishers/other/items/'+env.CWS_ITEM_ID},
+    new Response('sensitive',{status:403})]) {
+    const f=fixture([status],'check',{env:actionEnv});
+    await assert.rejects(f.run,e=>!e.message.includes('sensitive'));
+    assert.equal(f.calls.length,1);
+  }
+  const f=fixture([],'check',{env:{...env,...actionEnv,CWS_ACCESS_TOKEN:''}});
+  await assert.rejects(f.run,/short-lived/);
+  assert.equal(f.calls.length,0);
+});
+test('단기 토큰으로도 게시 전 초안에는 덮어쓰기를 허용하지 않는다',async()=>{
+  const f=fixture([{}],'upload',{env:{...actionEnv,CWS_MODE:'upload'}});
+  await assert.rejects(f.run,/lower published version/);
+  assert.equal(f.calls.length,1);
+  const ok=fixture([current,{uploadState:'SUCCEEDED'}],'upload',{env:{...actionEnv,CWS_MODE:'upload'}});
+  assert.match(await ok.run(),/Draft/);
+  assert.deepEqual(ok.calls.map(c=>c.options.method),['GET','POST']);
+});
 test('기본 업데이트는 기존 항목의 초안만 교체한다',async()=>{
   const f=fixture([current,{uploadState:'SUCCEEDED',crxVersion:'1.4.17'}]);
   assert.match(await f.run(),/Draft/);

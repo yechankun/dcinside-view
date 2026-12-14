@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: build 패키지 확인 / upload 초안 교체 / review 심사 요청 후 공개 보류
+        description: build 패키지 확인 / check 읽기 전용 연동 확인 / upload 초안 교체 / review 심사 요청 후 공개 보류
         required: true
         type: choice
         default: build
-        options: [build, upload, review]
+        options: [build, check, upload, review]
   workflow_run:
     workflows: ["Test and release"]
     branches: [main]
@@ -25,7 +25,7 @@ jobs:
   prepare:
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && inputs.mode != 'check') ||
       (vars.CWS_AUTO_UPLOAD == 'true' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: windows-latest
@@ -75,10 +75,17 @@ jobs:
 
   update:
     needs: prepare
-    if: needs.prepare.outputs.version != '' && (github.event_name == 'workflow_run' || inputs.mode != 'build')
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.mode == 'check') ||
+      (needs.prepare.result == 'success' && needs.prepare.outputs.version != '' &&
+      (github.event_name == 'workflow_run' || inputs.mode == 'upload' || inputs.mode == 'review')))
     runs-on: ubuntu-latest
     timeout-minutes: 6
     environment: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,16 +94,26 @@ jobs:
         with:
           node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.mode != 'check'
         with:
           name: store-kit
           path: artifacts/webstore/kit/
-      - name: Update existing store item using API v2
+      - name: Get a short-lived Google token for the selected operation
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.CWS_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          access_token_scopes: ${{ inputs.mode == 'check' && 'https://www.googleapis.com/auth/chromewebstore.readonly' || 'https://www.googleapis.com/auth/chromewebstore' }}
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Verify or update the configured Chrome Web Store item
         env:
           DC_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           CWS_MODE: ${{ inputs.mode || 'upload' }}
           CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
         run: node store/submit.mjs
