@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { seedProfile } from './seed-profile.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const store = process.argv.includes('--webstore');
@@ -174,9 +175,16 @@ try {
   const options = await context.newPage();
   await options.goto('chrome-extension://' + extensionId + '/panel.html');
   await options.click('#enabled');
-  await options.waitForFunction(async () => (await chrome.storage.local.get('reading')).reading);
+  // Check the actual persisted snapshot from the worker. A Promise returned by
+  // an async DOM predicate can be truthy before the local write has completed.
+  let raw;
+  for (let attempt = 0; attempt < 200; attempt++) {
+    raw = await worker.evaluate(() => chrome.storage.local.get(['reading', 'voiceDevice']));
+    if (raw.reading) break;
+    await delay(50);
+  }
+  assert.ok(raw.reading, 'settings were not persisted within 10 seconds');
   if (store) {
-    const raw = await worker.evaluate(() => chrome.storage.local.get(null));
     assert.ok(raw.reading.ciphertext && raw.voiceDevice.ciphertext);
     assert.doesNotMatch(JSON.stringify(raw), /test-app-id|enabled/);
   }
