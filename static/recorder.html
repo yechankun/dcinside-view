@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>디시뷰 · 보이스리플</title>
   <link rel="stylesheet" href="style.css">
+  <style>#upload-notice{margin:8px 0 12px;font-size:11px;color:#45536a;line-height:1.65}#upload-notice a{color:var(--blue)}</style>
   <script type="module" src="recorder.js"></script>
 </head>
 <body>
@@ -21,9 +22,10 @@
     <label class="dropzone" id="dropzone" for="file"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span><strong>음성 파일 선택</strong><small>또는 파일을 여기에 놓으세요 · 최대 20MB, 60초</small></span><input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac,.aac" disabled></label>
     <section class="preview" id="preview" hidden aria-label="첨부 전 미리듣기"><div class="preview-heading"><strong id="filename">녹음한 음성</strong><span id="file-info" class="muted"></span></div><audio id="audio" controls preload="metadata"></audio><div class="preview-actions"><label><input type="checkbox" id="downloadable"> 파일 다운로드 허용</label><button type="button" id="download" class="text-button">M4A 저장</button></div></section>
     <p id="status" class="status" role="status" aria-live="polite">녹음하거나 음성 파일을 선택해 주세요.</p>
-    <button type="button" id="attach" class="primary" disabled><span id="attach-label">댓글에 음성 첨부</span><span aria-hidden="true">↗</span></button>
+    <p class="footnote" id="upload-notice">첨부를 누르면 기기 인증을 위해 Google과 디시인사이드에 연결하고<br>음성과 닉네임을 디시인사이드에 전송합니다. <a href="https://github.com/yechankun/dcinside-view/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">개인정보처리방침</a></p>
+    <button type="button" id="attach" class="primary" aria-describedby="upload-notice" disabled><span id="attach-label">댓글에 음성 첨부</span><span aria-hidden="true">↗</span></button>
     <button type="button" id="copy" class="copy-button" hidden>업로드된 보이스리플 소스 복사</button>
-    <p class="footnote" id="footnote">첨부를 누르면 음성이 디시인사이드에 업로드됩니다.<br>게시하려면 원래 댓글창에서 <strong>등록</strong>을 눌러 주세요.</p>
+    <p class="footnote" id="footnote">게시하려면 원래 댓글창에서 <strong>등록</strong>을 눌러 주세요.</p>
   </main>
 </body>
 </html>

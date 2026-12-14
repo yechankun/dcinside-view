@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { homePages } from '../src/shared.js';
 
-const directory = fileURLToPath(new URL('../extension', import.meta.url));
+const directory = fileURLToPath(new URL(process.argv.includes('--webstore') ? '../artifacts/webstore/extension' : '../extension', import.meta.url));
 const executablePath = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() :
   process.env.DC_VIEW_BROWSER || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const context = await chromium.launchPersistentContext('', {

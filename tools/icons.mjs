@@ -28,12 +28,13 @@ function pixel(x, y) {
   if (x >= 91 && y <= 45) return [166, 198, 255, 255];
   return white;
 }
-function png(size) {
+export function png(size, padding = 0) {
   const scan = Buffer.alloc(size * (1 + size * 4));
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const rgba = [0, 0, 0, 0];
     for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
-      const sample = pixel((x + (sx + .5) / 4) * 128 / size, (y + (sy + .5) / 4) * 128 / size);
+      const scale = 128 / (size - padding * 2);
+      const sample = pixel((x - padding + (sx + .5) / 4) * scale, (y - padding + (sy + .5) / 4) * scale);
       for (let c = 0; c < 4; c++) rgba[c] += sample[c] / 16;
     }
     for (let c = 0; c < 4; c++) scan[y * (1 + size * 4) + 1 + x * 4 + c] = Math.round(rgba[c]);

@@ -7,6 +7,8 @@ const ALLOWED = new Set([
   'https://firebaseinstallations.googleapis.com/v1/projects/dcinside-b3f40/installations',
 ]);
 
+export const voiceOrigins = Array.from(ALLOWED, url => new URL(url).origin + '/*');
+
 export async function limitedFetch(input, options = {}) {
   const url = new URL(input);
   if (!ALLOWED.has(url.origin + url.pathname) || url.search || url.hash) throw new Error('허용되지 않은 네트워크 요청입니다.');

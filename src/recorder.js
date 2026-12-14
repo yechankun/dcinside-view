@@ -273,6 +273,14 @@ $('attach').addEventListener('click', async () => {
   setState('uploading');
   try {
     if (!markup) {
+      if (__WEBSTORE__) {
+        // Request only the six upload/auth origins, in the original user gesture.
+        // No permissions or network calls are needed for recording or preview.
+        const origins = chrome.runtime.getManifest().optional_host_permissions;
+        if (!await chrome.permissions.request({ origins })) {
+          throw new Error('사이트 접근을 허용해야 음성을 첨부할 수 있습니다. 녹음은 그대로 남아 있습니다.');
+        }
+      }
       status('디시인사이드 업로드 인증을 준비하고 있습니다…');
       markup = await uploadVoice({
         file: prepared,

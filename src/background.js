@@ -3,6 +3,7 @@ import { galleryContext, portals, readingOrigins as origins, samePost, voiceMark
 import { networkRules } from './network.js';
 import { editSaved, postURL, preferences } from './reading.js';
 import { latest, showUpdate } from './release.js';
+import { getProfile, setProfile, onReadingChange } from './profile.js';
 
 const rulesReady = chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [1, 2, 3], addRules: networkRules(chrome.runtime.id) });
 // Attach a handler immediately; actual operations still report a rejected setup.
@@ -87,7 +88,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
 async function syncPageScale(sender, managed) {
   const id = sender.tab.id;
   const [{ reading }, zoom] = await Promise.all([
-    chrome.storage.local.get('reading'), chrome.tabs.getZoomSettings(id),
+    getProfile('reading'), chrome.tabs.getZoomSettings(id),
   ]);
   const settings = preferences(reading);
   const scale = settings.enabled ? settings.pageScale : 0;
@@ -135,7 +136,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (embedded && !((portal === 'dccon' || portal === 'mall') &&
         sender.tab?.url?.startsWith('https://mall.dcinside.com/'))) return;
     if (request.type === 'READING_STATE') {
-      chrome.storage.local.get('reading').then(({ reading }) =>
+      getProfile('reading').then(({ reading }) =>
         respond({ ok:true, settings:preferences(reading), urls:[] }), () => respond({ ok:false }));
       return true;
     }
@@ -157,7 +158,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
         !(context.to === context.list || context.posts.some(post => post.url === context.to))) return;
     chrome.storage.session.set({ [key]: context }).then(() => respond({ ok: true }), fail);
   } else if (request.type === 'READING_STATE') {
-    chrome.storage.local.get(['reading', 'saved']).then(async ({ reading, saved = [] }) => {
+    getProfile(['reading', 'saved']).then(async ({ reading, saved = [] }) => {
       const settings = preferences(reading);
       if (!settings.enabled) return respond({ ok: true, settings: { enabled: false }, urls: [] });
       const context = !embedded && sender.origin === origins[0] && sender.tab?.id ? (await chrome.storage.session.get(key))[key] : null;
@@ -168,9 +169,9 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
     }).catch(fail);
   } else {
     saveQueue = saveQueue.then(async () => {
-      const { saved = [], reading } = await chrome.storage.local.get(['saved', 'reading']);
+      const { saved = [], reading } = await getProfile(['saved', 'reading']);
       if (!panel && !preferences(reading).enabled) throw new Error('화면 개선이 꺼져 있습니다.');
-      await chrome.storage.local.set({ saved: editSaved(saved, request) });
+      await setProfile('saved', editSaved(saved, request));
       respond({ ok: true });
     }).catch(fail);
   }
@@ -179,8 +180,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
 
 chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove('readingTab:' + id));
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !(changes.reading || changes.saved)) return;
+onReadingChange(changes => {
   if (changes.reading && !changes.reading.newValue?.enabled) {
     chrome.storage.session.get(null).then(data => chrome.storage.session.remove(Object.keys(data).filter(key => key.startsWith('readingTab:'))));
   }
@@ -189,27 +189,33 @@ chrome.storage.onChanged.addListener((changes, area) => {
       chrome.tabs.sendMessage(tab.id, { type: 'REFRESH_READING' }).catch(() => {});
     }
   });
-});
+}, () => console.warn('디시뷰의 기기 설정을 읽을 수 없습니다.'));
 
-const updateAlarm = 'dcview-release';
-async function scheduleChecks() {
-  if ((await chrome.management.getSelf()).installType !== 'development') return;
-  if (!await chrome.alarms.get(updateAlarm)) {
-    await chrome.alarms.create(updateAlarm, { delayInMinutes: 3, periodInMinutes: 360 });
-  }
-}
-chrome.runtime.onStartup.addListener(scheduleChecks);
-chrome.alarms.onAlarm.addListener(async alarm => {
-  if (alarm.name !== updateAlarm || (await chrome.storage.local.get('disableChecks')).disableChecks) return;
-  try { await showUpdate((await latest()).version); }
-  catch { /* Offline or rate limited. Keep the last successful result. */ }
-});
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-  await scheduleChecks();
-  const { releaseInfo } = await chrome.storage.local.get('releaseInfo');
-  if (releaseInfo?.version) await showUpdate(releaseInfo.version);
 });
+
+// Chrome Web Store builds discard this entire block and its imports at build time.
+if (!__WEBSTORE__) {
+  const updateAlarm = 'dcview-release';
+  async function scheduleChecks() {
+    if ((await chrome.management.getSelf()).installType !== 'development') return;
+    if (!await chrome.alarms.get(updateAlarm)) {
+      await chrome.alarms.create(updateAlarm, { delayInMinutes: 3, periodInMinutes: 360 });
+    }
+  }
+  chrome.runtime.onStartup.addListener(scheduleChecks);
+  chrome.alarms.onAlarm.addListener(async alarm => {
+    if (alarm.name !== updateAlarm || (await chrome.storage.local.get('disableChecks')).disableChecks) return;
+    try { await showUpdate((await latest()).version); }
+    catch { /* Offline or rate limited. Keep the last successful result. */ }
+  });
+  chrome.runtime.onInstalled.addListener(async () => {
+    await scheduleChecks();
+    const { releaseInfo } = await chrome.storage.local.get('releaseInfo');
+    if (releaseInfo?.version) await showUpdate(releaseInfo.version);
+  });
+}
 
 // Keep only recent target references; no audio is stored here.
 chrome.storage.session.get(null).then(values => {

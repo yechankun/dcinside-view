@@ -1,21 +1,27 @@
 import { defaults, pageScales, postURL, preferences } from './reading.js';
 import { newer } from './release.js';
+import { getProfile, setProfile, onReadingChange } from './profile.js';
 
 const byId = id => document.getElementById(id);
 const form = byId('settings');
 for (const value of pageScales) byId('pageScale').add(new Option(value + '%', value));
-const version = chrome.runtime.getManifest().version;
-function displayUpdate(info) {
-  const ready = newer(info?.version, version);
+if (!__WEBSTORE__) {
+  const version = chrome.runtime.getManifest().version;
   const button = byId('update');
-  button.textContent = ready ? 'v' + info.version + ' 업데이트' : 'v' + version + ' · 업데이트 확인';
-  button.classList.toggle('available', ready);
+  const displayUpdate = info => {
+    const ready = newer(info?.version, version);
+    button.textContent = ready ? 'v' + info.version + ' 업데이트' : 'v' + version + ' · 업데이트 확인';
+    button.classList.toggle('available', ready);
+  };
+  chrome.management.getSelf().then(async self => {
+    if (self.installType !== 'development') return;
+    displayUpdate((await chrome.storage.local.get('releaseInfo')).releaseInfo);
+    button.hidden = false;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.releaseInfo) displayUpdate(changes.releaseInfo.newValue);
+    });
+  });
 }
-chrome.management.getSelf().then(async self => {
-  if (self.installType !== 'development') return;
-  displayUpdate((await chrome.storage.local.get('releaseInfo')).releaseInfo);
-  byId('update').hidden = false;
-});
 let library = [];
 
 function error(message) {
@@ -89,7 +95,7 @@ form.addEventListener('input', async () => {
   settings.pageScale = Number(settings.pageScale);
   byId('details').disabled = !settings.enabled;
   try {
-    await chrome.storage.local.set({ reading: preferences(settings) });
+    await setProfile('reading', preferences(settings));
     error('');
   } catch { error('설정을 저장하지 못했습니다. 다시 시도해 주세요.'); }
 });
@@ -104,17 +110,16 @@ byId('voice').onclick = async () => {
     window.close();
   } catch { await chrome.tabs.create({ url: chrome.runtime.getURL('help.html') }); }
 };
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local') return;
-  if (changes.releaseInfo) displayUpdate(changes.releaseInfo.newValue);
+const readError = () => error('이 기기의 설정을 읽지 못했습니다. 확장 프로그램을 다시 열어 주세요.');
+onReadingChange(changes => {
   if (changes.reading) displaySettings(changes.reading.newValue);
   if (changes.saved) {
     library = changes.saved.newValue || [];
     displayList();
   }
-});
-chrome.storage.local.get(['reading', 'saved']).then(({ reading, saved }) => {
+}, readError);
+getProfile(['reading', 'saved']).then(({ reading, saved }) => {
   displaySettings(reading);
   library = saved || [];
   displayList();
-});
+}).catch(readError);

@@ -13,6 +13,11 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "build": "node tools/build.mjs",
+    "package:store": "node tools/package.mjs --webstore",
+    "test:store": "npm run package:store && node --test store/*.test.mjs",
+    "test:store:browser": "node tests/browser.mjs --webstore && node tests/reading-browser.mjs --webstore && node tests/theme-browser.mjs --webstore",
+    "store:images": "node store/images.mjs",
+    "store:kit": "npm run test:store && node store/kit.mjs",
     "test": "node tools/package.mjs && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs && node tests/reading-browser.mjs && node tests/theme-browser.mjs && node tests/update-browser.mjs",
     "package": "node tools/package.mjs"

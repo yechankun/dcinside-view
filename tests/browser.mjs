@@ -3,11 +3,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { seedProfile } from './seed-profile.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const output = path.join(root, 'artifacts', 'browser');
+const store = process.argv.includes('--webstore');
+const output = path.join(root, 'artifacts', store ? 'webstore' : '', 'browser');
 await mkdir(output, { recursive: true });
-const extension = path.join(root, 'extension');
+const extension = path.join(root, store ? 'artifacts/webstore/extension' : 'extension');
 const executable = process.env.DC_VIEW_BROWSER === 'chromium' ? chromium.executablePath() : process.env.DC_VIEW_BROWSER || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const context = await chromium.launchPersistentContext('', {
   executablePath: executable,
@@ -33,14 +35,21 @@ const fixture = `<!doctype html><html lang="ko"><meta charset="utf-8"><title>보
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker', { timeout: 20000 });
   const extensionId = new URL(worker.url()).hostname;
-  await worker.evaluate(async () => {
-    await chrome.storage.local.set({ voiceDevice: { androidId: '1', securityToken: '2', fid: 'test-fid', refreshToken: 'test-refresh', clientToken: 'test-client', appId: 'test-app-id', appIdIssuedAt: Date.now() } });
-  });
+  await seedProfile(worker, { voiceDevice: { androidId: '1', securityToken: '2', fid: 'test-fid', refreshToken: 'test-refresh', clientToken: 'test-client', appId: 'test-app-id', appIdIssuedAt: Date.now() } }, store);
+  await context.route(/^https?:\/\//, route => route.abort());
   await context.addInitScript(() => {
     if (location.protocol === 'chrome-extension:' && navigator.mediaDevices?.getUserMedia) {
       const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async (...args) => { const result = await get(...args); window.testMicrophone = result; return result; };
     }
+  });
+  if (store) await context.addInitScript(() => {
+    if (location.protocol !== 'chrome-extension:' || location.pathname !== '/recorder.html') return;
+    window.permissionChecks = [];
+    chrome.permissions.request = async ({ origins }) => {
+      window.permissionChecks.push(origins);
+      return !window.declineVoice;
+    };
   });
   await context.route('https://gall.dcinside.com/**', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: fixture }));
   const page = await context.newPage();
@@ -95,6 +104,16 @@ try {
     });
   }
   await mockUpload(popup);
+  if (store) {
+    assert.deepEqual(await popup.evaluate(() => window.permissionChecks), []);
+    await popup.evaluate(() => { window.declineVoice = true; });
+    await popup.click('#attach');
+    await popup.waitForFunction(() => document.getElementById('status').textContent.includes('사이트 접근'));
+    assert.equal(uploads, 0);
+    assert.ok(await popup.isEnabled('#attach'));
+    assert.deepEqual(await popup.evaluate(() => window.permissionChecks[0]), await worker.evaluate(() => chrome.runtime.getManifest().optional_host_permissions));
+    await popup.evaluate(() => { window.declineVoice = false; });
+  }
   await popup.locator('#attach').click();
   await popup.waitForFunction(() => document.getElementById('state-badge').textContent === '첨부 완료');
   assert.equal(await page.locator('#memo_123').inputValue(), '기존 댓글\n' + markup);
@@ -152,7 +171,16 @@ try {
   await context.route('https://gall.dcinside.com/mgallery/board/view/**', route => route.fulfill({
     contentType: 'text/html; charset=utf-8', body: fixture.replace('<main>', '<main><div class="view_content_wrap">' +
       '<div class="gallview_head"><h3><span class="title_subject">게시글</span></h3></div></div>') }));
-  await worker.evaluate(() => chrome.storage.local.set({ reading: { enabled: true } }));
+  const options = await context.newPage();
+  await options.goto('chrome-extension://' + extensionId + '/panel.html');
+  await options.click('#enabled');
+  await options.waitForFunction(async () => (await chrome.storage.local.get('reading')).reading);
+  if (store) {
+    const raw = await worker.evaluate(() => chrome.storage.local.get(null));
+    assert.ok(raw.reading.ciphertext && raw.voiceDevice.ciphertext);
+    assert.doesNotMatch(JSON.stringify(raw), /test-app-id|enabled/);
+  }
+  await options.close();
   const home = await context.newPage();
   await home.goto('https://www.dcinside.com/');
   await home.waitForSelector('html[data-dcr-theme]');
