@@ -90,6 +90,34 @@ html[data-dcr-theme][data-dcr-compose] #top.dcwrap {
     }
     .temporary_save_box .btn_temp_save::after { content:" 저장" }
     .temporary_save_box button:hover { color:var(--accent) !important; border-color:var(--accent) !important }
+    .temporary_save_box {
+      .tmpsave_time { color:var(--mute) }
+      .btn_temp_load .num { color:var(--accent) }
+      .pop_wrap:has(> .temp_save_list) {
+        top:calc(100% + 6px) !important; width:min(480px,var(--dcr-vw) - var(--nav) - 2 * var(--gutter));
+        background:var(--paper); border:1px solid var(--edge); border-radius:6px; overflow:hidden;
+        box-shadow:0 8px 30px #0003; box-sizing:border-box;
+      }
+      .temp_save_list {
+        width:100%; color:var(--text); font-size:13px;
+        .pop_head { background:var(--surface); border-bottom:1px solid var(--line) }
+        .pop_head h3 { color:var(--ink) !important }
+        .num { color:var(--accent) !important }
+        .temp_save_lst { max-height:min(380px,var(--dcr-vh) * .5); overscroll-behavior:contain }
+        li { border-color:var(--line); color:var(--mute) }
+        li:has(.box):is(:hover,:focus-within) { background:var(--hover) }
+        .box { min-width:0; color:var(--ink) !important }
+        .box p { color:inherit !important; font-weight:500 }
+        .stxt, .stxt span { color:var(--mute) !important }
+        .tmpsave_tag {
+          margin-left:6px; padding:1px 5px; font-size:11px; background:var(--selected);
+          border-color:transparent; color:var(--accent) !important; border-radius:3px;
+        }
+        .temsave_info_box { background:var(--surface); border-top:1px solid var(--line) }
+        .temsave_info_box p { color:var(--mute) !important }
+        .temsave_info_box p::before { background:currentColor }
+      }
+    }
     .write_infobox { margin:14px 0; padding:0; width:auto !important; height:auto !important; color:var(--mute) }
     .write_infobox > p { margin-bottom:7px; color:var(--mute) !important; font:400 12px/1.65 var(--font); word-break:keep-all }
     .write_infobox > p::before { filter:grayscale(1); opacity:.7 }
@@ -152,6 +180,8 @@ html[data-dcr-theme][data-dcr-compose] #top.dcwrap {
     }
     .note-editable .wrt_guide_preview_inn { color:var(--mute) !important; font:400 14px/1.6 var(--font); letter-spacing:-.1px }
     .note-editable a:not([style*="color"]) { color:var(--accent) }
+    /* A pasted card starts at 70% width even beside a 104px thumbnail. */
+    .note-editable .og-wrap { min-width:min(100%,480px); max-width:100% }
     .note-editing-area .note-codable { font:14px/1.75 Consolas,monospace; padding:18px 6px }
     .note-statusbar { background:var(--surface) !important; border-color:var(--line) !important }
     .note-statusbar .note-icon-bar { background:var(--quiet) !important; border-color:var(--quiet) !important }
@@ -189,6 +219,23 @@ html[data-dcr-theme][data-dcr-compose] #top.dcwrap {
   }
 }
 
+/* Summernote can mount the link balloon outside the editable area. Style
+   only its controls, never the link or colour in the author's draft. */
+html[data-dcr-theme][data-dcr-compose] .note-popover.note-link-popover {
+  max-width:min(560px,var(--dcr-vw) - var(--nav) - 2 * var(--gutter)); box-sizing:border-box;
+  background:var(--paper) !important; color:var(--text); border-color:var(--edge); border-radius:5px;
+  box-shadow:0 4px 16px #0002;
+  :is(.popover-content,.note-popover-content) {
+    display:flex; align-items:center; gap:6px; background:var(--paper); color:var(--text);
+    > span { min-width:0; overflow:hidden; white-space:nowrap }
+    > span > a { display:inline-block; vertical-align:middle; max-width:100%; white-space:nowrap;
+      text-overflow:ellipsis; overflow:hidden; color:var(--accent) !important }
+    .note-btn-group { flex:none; white-space:nowrap }
+  }
+  &.bottom .note-popover-arrow { border-bottom-color:var(--edge) }
+  &.bottom .note-popover-arrow::after { border-bottom-color:var(--paper) }
+}
+html[data-dcr-theme=light][data-dcr-compose] .temporary_save_box .poply_whiteclose { filter:brightness(.35) }
 html[data-dcr-theme][data-dcr-compose=edit] #top.dcwrap .page_head .fl::after { content:"글 수정" }
 html[data-dcr-theme=dark][data-dcr-compose] #top.dcwrap #write_wrap {
   .note-mybutton .note-btn i, .btn_write_type .sp_img { filter:brightness(1.8) saturate(.7) }

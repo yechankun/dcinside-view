@@ -8,6 +8,11 @@ html[data-dcr-boot] > body { opacity:0 !important; transition:none !important; p
 /* Desktop reading layout. No unscoped resets, so disabling the extension
    hands layout back to the original stylesheet in one operation. */
 html[data-dcr-theme] {
+  zoom:var(--dcr-zoom,1);
+  /* CSS zoom scales viewport units as well as pixels. Keep fixed layers
+     and scroll bounds within the visible part of the tab. */
+  --dcr-vw:calc(100vw / var(--dcr-zoom,1));
+  --dcr-vh:calc(100dvh / var(--dcr-zoom,1));
   --paper:#fff;
   --surface:#f6f7f8;
   --hover:#f6f8fb;
@@ -145,7 +150,7 @@ html[data-dcr-theme] {
   [data-dcr-rail] .newvisit_history :is(.bnt_visit_prev,.bnt_visit_next) { display:none !important }
   [data-dcr-rail] .newvisit_box {
     order:1; position:static !important; margin:0 !important; width:100% !important; height:auto !important;
-    overflow:auto; max-height:calc(100dvh - 545px); scrollbar-width:thin; background:none !important;
+    overflow:auto; max-height:calc(var(--dcr-vh) - 545px); scrollbar-width:thin; background:none !important;
   }
   [data-dcr-rail] .newvisit_list {
     position:static !important; display:block; float:none !important; width:100% !important; height:auto !important;
@@ -564,16 +569,25 @@ html[data-dcr-theme] {
   .dcwrap .gallview_head .gall_comment a { background:none !important; border:0; padding:0; color:var(--accent) !important }
   .dcwrap .view_content_wrap .writing_view_box { padding:12px 0 0; width:100% !important; max-width:100% !important; float:none !important }
   .dcwrap .view_content_wrap .write_div { max-width:100% !important; width:100% !important; color:var(--text); overflow-wrap:anywhere; overflow-x:auto !important }
-  .view_content_wrap .write_div, .view_content_wrap .write_div :is(div,p,span,li):not([style*="font-size"],.og-div,.og-div *,.img_comment,.img_comment *) {
+  .view_content_wrap .write_div, .view_content_wrap .write_div :is(div,p,span,li):not([style*="font-size"],.og-div,.og-div *,.img_comment,.img_comment *,.MovieshareBox,.MovieshareBox *,:where(#package_detail,#package_detail *)) {
     font-family:var(--font) !important; font-size:var(--copy) !important; line-height:1.84 !important; letter-spacing:-.18px;
   }
-  .dcwrap .write_div :is(p,div,span):not([style*="color"],.img_comment,.img_comment *) { color:inherit }
+  .dcwrap .write_div :is(p,div,span):not([style*="color"],.img_comment,.img_comment *,.MovieshareBox,.MovieshareBox *,:where(#package_detail,#package_detail *)) { color:inherit }
   .dcwrap .write_div :is(img,iframe,video,.img_area,.imgwrap) { max-width:100% !important }
   .dcwrap .write_div :is(img,video):not(.og-img) { height:auto !important }
   .dcwrap .write_div a { color:var(--accent) !important; text-underline-offset:3px }
-  .dcwrap .write_div .og-wrap { background:var(--surface) !important; border-color:var(--edge) !important; line-height:1.4 !important }
-  .dcwrap .write_div .og-wrap :is(strong,p,span) { color:var(--text) !important; font-size:13px !important; line-height:1.35 !important }
-  .dcwrap .write_div .og-wrap .og-lnk { color:var(--accent) !important }
+  /* DC inserts a white background and dark text inline when a URL is
+     pasted. Share the published card colors without editing the draft. */
+  .dcwrap .write_div, &[data-dcr-compose] #write_wrap .note-editable {
+    .og-url { color:var(--accent) !important }
+    .og-wrap {
+      background:var(--surface) !important; border-color:var(--edge) !important;
+      color:var(--text) !important; line-height:1.4 !important;
+      .og-img { border-color:var(--edge) !important }
+      :is(strong,p,span) { color:var(--text) !important; font-size:13px !important; line-height:1.35 !important }
+      .og-lnk { color:var(--accent) !important }
+    }
+  }
   .dcwrap.view_wrap .writing_banbox { display:none }
   .dcwrap .appending_file_box { border-color:var(--line) !important; background:var(--surface) !important; width:auto !important }
   .dcwrap .view_comment { margin-top:36px }
@@ -897,16 +911,33 @@ html[data-dcr-theme] {
     .dcwrap :is(.cmt_info,.cmt_list,.comment_wrap,.bottom_paging_box,.issuebox,.dcfoot,.main_content,.right_content,.dc_all) :is(a:not(.btn_blue),span:not(.blind),p,em,h3,li,dt,dd):not([class*="sp_"]) { color:var(--text) }
     .dcwrap :is(.option_box,.newvisit_box,.layerbox,.top_layer,.pop_wrap,.lybox,.search_layer,.appending_file_box,.select_area,.btn_grey_roundbg,.recommend_box,.cmt_write_box .user_info_input,.all_box) { background-color:var(--paper) !important; border-color:var(--edge) !important; color:var(--text) !important }
     .dcwrap :is(.option_box,.newvisit_box,.layerbox,.top_layer,.pop_wrap,.lybox,.search_layer,.appending_file_box,.select_area,.recommend_box,.issuebox) :is(a,p,dd,span,em,strong,button) { color:var(--text) }
-    .dcwrap .write_div :is(div,p,span,font):not(a *,.img_comment,.img_comment *) { background-color:transparent !important; color:inherit !important }
+    .dcwrap .write_div :is(div,p,span,font):not(a *,.img_comment,.img_comment *,.MovieshareBox,.MovieshareBox *,:where(#package_detail,#package_detail *)) { background-color:transparent !important; color:inherit !important }
     .dcwrap .write_div a { color:var(--accent) !important }
     .dcwrap :is(.issuebox,.rtb10,.right_content,.cont_head,.dc_all,.live_rank,.cmt_write_box) :is(.info,.inner,.rank,.c-tabs,.c-filter,.rtb-page,.rtb-list,.r_lists,.r_list,.th-meta,.cbs) { background-color:var(--paper) !important; border-color:var(--line) !important }
+  }
+  /* The two account tabs are also inserted in the login box on the right. */
+  :is(#top.dcwrap,body) .pop_wrap .my_minor_mini {
+    background:var(--paper); color:var(--text); max-width:calc(var(--dcr-vw) - 30px);
+    .tab_menubox { width:calc(100% - 36px); display:flex }
+    :is(.tab_menubox,.block_tab) button {
+      background:var(--surface) !important; color:var(--text) !important;
+      border:0 !important; box-shadow:inset 0 -1px var(--line); text-shadow:none;
+    }
+    :is(.tab_menubox,.block_tab) button:hover { background:var(--hover) !important }
+    :is(.tab_menubox,.block_tab) button.on {
+      background:var(--selected) !important; color:var(--accent) !important;
+      box-shadow:inset 0 -2px var(--accent); font-weight:600;
+    }
+    .inner { background:var(--paper); color:var(--text) }
+    .inner :is(p,a) { color:var(--text) !important }
+    .inner a:hover { color:var(--accent) !important }
   }
   /* These layers used to align with a full-width history bar. The rail
      is narrower than the editor, so give both layers viewport bounds. */
   .dcwrap .dcr-favorite-host { position:fixed; inset:0; pointer-events:none; z-index:1010 }
   .dcwrap :is(#visit_history_lyr,#my_favorite,.bkmark_tablist .pop_wrap:has(> .favorite_list)) {
     inset:0 !important; margin:auto !important; z-index:1010; pointer-events:auto;
-    width:420px !important; height:fit-content; max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px);
+    width:420px !important; height:fit-content; max-width:calc(var(--dcr-vw) - 32px); max-height:calc(var(--dcr-vh) - 32px);
     box-sizing:border-box; overflow:auto; text-align:left;
   }
   .dcwrap #my_favorite { position:fixed }
@@ -924,15 +955,15 @@ html[data-dcr-theme] {
   }
   .dcwrap .page_head > #relation_popup {
     position:absolute; inset:calc(100% + 8px) 0 auto auto !important; z-index:50;
-    max-width:100%; max-height:75dvh; box-sizing:border-box; overflow:auto;
+    max-width:100%; max-height:calc(var(--dcr-vh) * .75); box-sizing:border-box; overflow:auto;
     .relation_wrap { display:flex; flex-wrap:wrap; height:auto; max-width:100% }
     .pop_head { flex-basis:100% }
     .inner { flex:1 1 320px; min-width:0; border-color:var(--line) !important }
-    .inner .list_box { height:auto; max-height:32dvh }
+    .inner .list_box { height:auto; max-height:calc(var(--dcr-vh) * .32) }
   }
   .dcwrap .page_head > #user_block, .dcwrap .minor_ranking_box #hot_rank_pop2 {
     position:fixed !important; inset:52px 0 0 var(--nav) !important; margin:auto !important;
-    width:fit-content; height:fit-content; max-width:calc(100vw - var(--nav) - 32px); max-height:calc(100dvh - 84px);
+    width:fit-content; height:fit-content; max-width:calc(var(--dcr-vw) - var(--nav) - 32px); max-height:calc(var(--dcr-vh) - 84px);
     box-sizing:border-box; overflow:auto; text-align:left; z-index:50;
   }
   .dcwrap .page_head > #user_block {
@@ -969,12 +1000,12 @@ html[data-dcr-theme] {
   }
   .dcr-notices {
     position:fixed; bottom:min(30px,4vw); right:min(30px,4vw); z-index:4001;
-    display:flex; flex-flow:column; gap:6px; max-width:92vw; max-height:70dvh;
+    display:flex; flex-flow:column; gap:6px; max-width:calc(var(--dcr-vw) * .92); max-height:calc(var(--dcr-vh) * .7);
     overflow:auto; scrollbar-width:thin;
     .alarmPopup.fixed { position:relative !important; inset:auto !important; flex:none; margin:0 }
   }
   :is(.alarm_layer,.alarmPopup,.rtbAlarmPopup).pop_wrap {
-    max-width:calc(100vw - 40px); box-sizing:border-box; color:var(--text) !important;
+    max-width:calc(var(--dcr-vw) - 40px); box-sizing:border-box; color:var(--text) !important;
     background:var(--paper) !important; border-color:var(--edge) !important; border-radius:5px;
     .pop_content, .alarm_layer_list, .one_noticewrap, .pop_head, .comment_more {
       max-width:100%; box-sizing:border-box; background-color:var(--paper) !important; border-color:var(--line) !important;
@@ -986,7 +1017,81 @@ html[data-dcr-theme] {
     .comment_more, .one_noticewrap:hover { background-color:var(--surface) !important }
   }
   &[data-dcr-theme=dark] .pop_wrap:is(.alarm_layer,.alarmPopup,.rtbAlarmPopup) .icon_blueclose { filter:brightness(2.6) }
-  /* The native frame owns just the article, its actions and its comments. */
+  /* The shop, articles, and comments use the same detail template. DC
+     positions it next to the sticker, which can be at either pane edge. */
+  #package_detail.pop_wrap {
+    --start:calc(var(--nav) + var(--column));
+    position:fixed !important; inset:0 0 0 var(--start) !important; margin:auto !important;
+    box-sizing:border-box; width:min(700px,100% - var(--start) - 24px); height:fit-content;
+    max-height:calc(var(--dcr-vh) - 24px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    z-index:4002; text-align:left; white-space:normal; overflow-wrap:anywhere;
+    background:var(--paper); border:1px solid var(--edge); border-radius:9px;
+    box-shadow:0 14px 54px #0004,0 0 0 150vmax #0005;
+    .dccon_popinfo { container:dcr-pack / inline-size }
+    .dccon_popinfo, .pop_head, .info_viewbox, .dccon_list_wrap, .dccon_list_box, .dccon_list {
+      width:auto; height:auto; background:var(--paper); color:var(--text); border-color:var(--line);
+    }
+    .pop_head h3 { color:var(--ink) !important }
+    > .package_close {
+      position:absolute; top:4px; right:7px; width:28px; height:28px; padding:0; border:0;
+      color:var(--mute) !important; background:none; border-radius:4px;
+      &:hover { color:var(--ink) !important; background:var(--hover) }
+      em { display:none }
+      &::before { content:"×"; font:20px/28px var(--font) }
+    }
+    .info_viewbox { display:flex; min-height:0 }
+    .info_viewimg { flex:none; align-self:center; background:var(--paper) }
+    .info_viewtxt, .dccon_infobox {
+      width:auto; height:auto; flex:1; min-width:0; padding:14px 16px;
+      background:var(--surface); color:var(--text); border-color:var(--line);
+    }
+    .viewtxt_top { display:flex; align-items:center; justify-content:space-between; gap:8px }
+    .viewtxt_top button { flex:none; margin:0 }
+    .viewtxt_top .btn_blue { background:#244cbb; color:white !important; border-color:#244cbb !important }
+    .viewtxt_top .btn_grey { background:var(--paper); color:var(--text) !important; border-color:var(--edge) !important }
+    .font_blue, .inner_info a, .useday { color:var(--accent) !important }
+    .viewtxt_cont, .viewtxt_cont .inner_txt { color:var(--text) !important; font-size:13px !important; line-height:1.55 !important }
+    .inner_info, .tbox, .makeday { color:var(--mute) !important; border-color:var(--edge); background:none }
+    .viewtxt_cont .inner_info { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin-top:6px; font-size:12px }
+    .inner_info .tbox { height:auto; padding:0 4px; line-height:16px }
+    .inner_info .seller_name a { font-size:12px }
+    .dccon_list_box { max-height:calc(var(--dcr-vh) * .4); overflow:auto; scrollbar-width:thin }
+    .dccon_list { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; padding:14px; margin:0 }
+    :is(.dccon_list,.viewtxt_top,.info_viewbox)::after { display:none }
+    .dccon_list li, .img_dccon { margin:0; padding:0; width:auto; height:auto; min-width:0; background:none }
+    .img_dccon :is(img,video) { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; border-radius:4px }
+    .btn_report {
+      display:block; float:none; position:static; margin:8px 12px 10px auto;
+      background:var(--paper); border-color:var(--edge); color:var(--text);
+    }
+    /* DC hides the details and shows this child in their place. */
+    > #package_buy { position:relative !important; inset:auto !important; margin:auto; width:fit-content; max-width:100% }
+    @container dcr-pack (width < 550px) {
+      .info_viewimg { display:none }
+      .dccon_list { grid-template-columns:repeat(4,minmax(0,1fr)) }
+    }
+    @container dcr-pack (width < 390px) {
+      .dccon_list { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    }
+  }
+  /* The initial reader uses a frame. After reload the very same post can
+     be the top document. Keep the real action row in both, but only one list. */
+  &:is([data-dcr-embedded],[data-dcr-split]) {
+    .dcwrap #bottom_listwrap, #container > section > article:has(> #bottom_listwrap) { display:none !important }
+    .dcwrap .view_bottom_btnbox {
+      display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+      padding:14px 0 24px; margin:12px 0 0; border-top:1px solid var(--line);
+      &::after { display:none }
+      > :is(.fl,.fr) { display:flex; align-items:center; flex-wrap:wrap; gap:7px; float:none }
+      > .fr { margin-left:auto }
+      button { margin:0 !important; border-radius:4px; text-shadow:none; box-shadow:none }
+      button.btn_grey {
+        background:var(--surface); border:1px solid var(--edge); color:var(--text); font:500 13px var(--font);
+      }
+      button.modify:hover { border-color:var(--accent); color:var(--accent) }
+      button.cancle:hover { border-color:var(--dcr-warn); color:var(--dcr-warn) }
+    }
+  }
   &[data-dcr-embedded] {
     --nav:0px;
     --gutter:clamp(20px,4.5vw,58px);
@@ -997,8 +1102,7 @@ html[data-dcr-theme] {
     #top.dcwrap { padding:0 !important }
     #top.dcwrap #container { padding-top:0 !important }
     #top.dcwrap > :is(.dcheader,.gnb_bar,.visit_bookmark,.dcfoot),
-    .dcwrap :is(.page_head,.issue_wrap,#bottom_listwrap,.view_ad_wrap,.view_bottom_btnbox),
-    #container > section > article:has(> #bottom_listwrap) { display:none !important }
+    .dcwrap :is(.page_head,.issue_wrap,.view_ad_wrap) { display:none !important }
     .dcwrap .view_comment { margin-bottom:36px }
     .dcwrap.view_wrap .gallview_head { padding-top:26px !important }
   }

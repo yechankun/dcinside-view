@@ -25,8 +25,11 @@ export function beforeInsert(scroller, anchor, previousPage) {
   return rows => {
     if (!rows.length) return;
     if (position && anchor.isConnected && (top > 1 || previousPage)) {
-      const reveal = top > 1 ? 0 : Math.min(position.height * 2, scroller.clientHeight / 3);
-      scroller.scrollTop += anchor.getBoundingClientRect().top - position.top - reveal;
+      // Client rectangles use viewport pixels, but a nested scroller has
+      // its own unscaled scroll offsets. The document scrolls in viewport units.
+      const zoom = scroller === document.scrollingElement ? 1 : scroller.currentCSSZoom || 1;
+      const reveal = top > 1 ? 0 : Math.min(position.height * 2 / zoom, scroller.clientHeight / 3);
+      scroller.scrollTop += (anchor.getBoundingClientRect().top - position.top) / zoom - reveal;
     } else if (top <= 1) scroller.scrollTop = 0;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const row of rows) {

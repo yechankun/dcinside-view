@@ -491,6 +491,26 @@ function scrollToComments() {
   document.querySelector('#focus_cmt, .view_comment, .comment_wrap, .cmt_write_box')?.scrollIntoView({ block: 'start' });
 }
 
+// Let DC run its own author checks and button handlers. When they navigate
+// synchronously, open the resulting board page outside the article frame.
+function followBoardAction() {
+  const here = new URL(location.href);
+  const board = here.pathname.replace(/view\/?$/, '');
+  const follow = event => {
+    if (!event.cancelable || !event.canIntercept || event.formData || event.downloadRequest != null) return;
+    const to = new URL(event.destination.url);
+    if (to.origin !== here.origin || !to.pathname.startsWith(board) ||
+        to.searchParams.get('id') !== here.searchParams.get('id')) return;
+    const action = to.pathname.slice(board.length).replace(/\/$/, '');
+    if (!['write','lists','modify','delete'].includes(action)) return;
+    if (['modify','delete'].includes(action) && to.searchParams.get('no') !== here.searchParams.get('no')) return;
+    top.location.href = to.href;
+    event.preventDefault();
+  };
+  window.navigation.addEventListener('navigate', follow, { once:true });
+  setTimeout(() => window.navigation.removeEventListener('navigate', follow), 0);
+}
+
 export function frameControls() {
   window.addEventListener('message', event => {
     if (event.source !== parent || event.origin !== location.ancestorOrigins[0]) return;
@@ -505,6 +525,10 @@ export function frameControls() {
   // Ordinary outgoing links should not replace the embedded post and leave
   // the visible selection, URL and voice target out of sync.
   document.addEventListener('click', event => {
+    if (ordinaryClick(event) && event.target.closest?.('.view_bottom_btnbox button')) {
+      followBoardAction();
+      return;
+    }
     const a = event.target.closest?.('a[href]');
     if (!a || a.target || !ordinaryClick(event) || !/^https?:$/.test(a.protocol)) return;
     if (a.href.split('#')[0] === location.href.split('#')[0] || a.hasAttribute('onclick')) return;

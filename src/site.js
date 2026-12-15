@@ -8,6 +8,7 @@ import { holdFirstPaint, suspendNightMode } from './theme.js';
 import { listContext } from './reader-nav.js';
 import { pageNumber, pageURL as listPage, readPages } from './reader-pages.js';
 import { beforeInsert, onPull } from './list-scroll.js';
+import { watchStickerPacks } from './stickers.js';
 import { feedSource, fetchPosts, pageEarlyRecommendations, readPost, selectPosts } from './post-list.js';
 
 let unmount;
@@ -16,6 +17,7 @@ let waitingForHome;
 let cancelBodyWait;
 let reader;
 let restoreNight;
+let stopStickers;
 let releasePaint;
 const pageURL = location.href;
 const embedded = isReaderFrame();
@@ -28,6 +30,7 @@ const composing = location.hostname === 'gall.dcinside.com' &&
   /^\/(?:(?:mgallery|mini|person)\/)?board\/(?:write|modify|edit)\/?$/.test(location.pathname);
 let reported;
 let previousList;
+let listScope;
 const listSelector = 'table.gall_list > tbody, .sch_result_list';
 const articleSelector = '.view_content_wrap .gallview_head .title_subject';
 const controllers = new Map();
@@ -142,7 +145,10 @@ class Explorer {
     this.status = find('.dcr-status');
     this.excluded = find('.dcr-excluded');
     this.tabs = bar.querySelectorAll('[data-scope]');
-    for (const tab of this.tabs) tab.onclick = () => { this.scope = this.scope === tab.dataset.scope ? 'all' : tab.dataset.scope; this.render(); };
+    for (const tab of this.tabs) tab.onclick = () => {
+      this.selectScope(this.scope === tab.dataset.scope ? 'all' : tab.dataset.scope);
+      this.render();
+    };
     this.sort.onchange = () => this.render();
     this.pin.onclick = () => { this.fold = !this.fold; this.render(); };
     this.excluded.onclick = () => { this.showExcluded = !this.showExcluded; this.render(); };
@@ -151,7 +157,7 @@ class Explorer {
       if (event.key === 'Enter') event.preventDefault();
     };
     find('.dcr-reset').onclick = () => {
-      this.scope = 'all';
+      this.selectScope('all');
       this.query.value = '';
       this.sort.value = 'default';
       this.showExcluded = false;
@@ -169,7 +175,15 @@ class Explorer {
       this.sort.value = sort;
       requestAnimationFrame(() => { if (settings.enabled) window.scrollTo(0, y); });
     }
+    if (!this.search && this.listIndex() === 0 && listScope) this.scope = listScope;
     this.scan();
+  }
+
+  selectScope(scope) {
+    this.scope = scope;
+    if (this.search || this.listIndex() !== 0) return;
+    listScope = scope;
+    chrome.runtime.sendMessage({ type:'KEEP_SCOPE', scope }).catch(() => {});
   }
 
   listIndex() {
@@ -490,6 +504,11 @@ function theme() {
   if (embedded) root.setAttribute('data-dcr-embedded', '');
   if (portal) root.dataset.dcrPortal = portal;
   if (composing) root.dataset.dcrCompose = /\/write\/?$/.test(location.pathname) ? 'write' : 'edit';
+  // The reader and nested mall frames already inherit the scaled viewport.
+  if (window === top) {
+    if (settings.cssZoom) root.style.setProperty('--dcr-zoom', settings.cssZoom);
+    else root.style.removeProperty('--dcr-zoom');
+  }
   root.dataset.dcrTheme = settings.theme === 'auto' ? (systemDark.matches ? 'dark' : 'light') : settings.theme;
   root.dataset.dcrSize = settings.size;
   root.toggleAttribute('data-dcr-compact', settings.compact);
@@ -515,7 +534,7 @@ function showHome() {
   if (!document.getElementById('container')?.matches('.dcwrap > #container')) return;
   try {
     theme();
-    unmountNavigation ||= mountNavigation();
+    unmountNavigation ||= mountNavigation(notify);
     startReader();
   } finally {
     showPage();
@@ -545,11 +564,14 @@ function updatePage(next) {
     reader = undefined;
     restoreNight?.();
     restoreNight = undefined;
+    stopStickers?.();
+    stopStickers = undefined;
     unmount?.();
     unmount = undefined;
     unmountNavigation?.();
     unmountNavigation = undefined;
     previousList = null;
+    listScope = undefined;
     cancelAnimationFrame(scheduled);
     scheduled = 0;
     for (const controller of controllers.values()) controller.destroy();
@@ -557,12 +579,14 @@ function updatePage(next) {
     article?.button.remove();
     article = null;
     toast?.remove();
+    document.documentElement?.style.removeProperty('--dcr-zoom');
     for (const key of ['theme', 'size', 'compact', 'embedded', 'compose', 'portal', 'local-replies', 'local-best']) {
       document.documentElement?.removeAttribute('data-dcr-' + key);
     }
     return;
   }
   if (next.context) previousList = next.context;
+  if (next.scope) listScope = next.scope;
   theme();
   if (document.readyState === 'loading') {
     if (home && !waitingForHome && !unmountNavigation) {
@@ -579,10 +603,11 @@ function mountPage(body, previous) {
   cancelBodyWait = undefined;
   if (!restoreNight) theme();
   if (!embedded) {
-    unmountNavigation ||= mountNavigation();
+    unmountNavigation ||= mountNavigation(notify);
     unmount ||= mountLayout(body);
   }
-  // Only the shared navigation and styles belong on an editing page.
+  if (composing || postURL(pageURL)) stopStickers ||= watchStickerPacks();
+  // Keep the article reader and row scanner out of the editor.
   // Never interpret a pasted table, a link or a draft as gallery content.
   if (composing || portal) return;
   if (!embedded) startReader();
@@ -591,25 +616,12 @@ function mountPage(body, previous) {
   if (home) return;
   for (const controller of controllers.values()) {
     if (previous?.fold !== settings.fold) controller.fold = settings.fold;
+    if (listScope && !controller.search && controller.listIndex() === 0) controller.scope = listScope;
     controller.update();
   }
   if (article) markSaved(article.button, article.url);
   scanPage();
   observer.observe(body, { childList: true, subtree: true });
-}
-
-let appliedScale = 0;
-let scaleQueue = Promise.resolve();
-
-// A split reader or mall iframe inherits its parent tab's zoom. Serialize
-// quick popup changes so a late response cannot undo a reset.
-function syncScale() {
-  if (window !== top) return;
-  scaleQueue = scaleQueue.then(async () => {
-    const target = settings?.enabled ? settings.pageScale : 0;
-    if (target === appliedScale) return;
-    appliedScale = await chrome.runtime.sendMessage({ type:'SYNC_PAGE_SCALE', managed:!!appliedScale }) || 0;
-  }).catch(() => {});
 }
 
 async function refresh() {
@@ -619,7 +631,6 @@ async function refresh() {
   catch { /* The extension may have been reloaded in another tab. */ }
   if (current !== revision) return;
   apply(response?.ok ? response : null);
-  if (response?.ok) syncScale();
 }
 
 const supported = home || composing || portal || location.hostname === 'search.dcinside.com' ||
@@ -633,10 +644,7 @@ if (window === top ? supported : inMall || (embedded && postURL(pageURL))) {
   });
   systemDark.addEventListener('change', theme);
   window.addEventListener('pageshow', event => {
-    if (event.persisted) {
-      appliedScale = 0;
-      refresh();
-    }
+    if (event.persisted) refresh();
   });
   // The parser has finished at interactive. Do not wait for unrelated
   // deferred scripts, ads or images before showing the reader.

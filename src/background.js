@@ -83,52 +83,45 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   return true;
 });
 
-// A per-tab override ends on navigation. Never write the selected scale
-// to the origin shared by other tabs.
-async function syncPageScale(sender, managed) {
-  const id = sender.tab.id;
-  const [{ reading }, zoom] = await Promise.all([
-    getProfile('reading'), chrome.tabs.getZoomSettings(id),
-  ]);
+// Changing Chrome's tab zoom shows the zoom bubble after every navigation.
+// Compensate for the existing browser zoom in the top document's CSS only.
+async function pageSettings(reading, sender) {
   const settings = preferences(reading);
-  const scale = settings.enabled ? settings.pageScale : 0;
-  if (zoom.mode !== 'automatic' || (!managed && zoom.scope === 'per-tab')) return 0;
-  const current = async () => {
-    const tab = await chrome.tabs.get(id);
-    return !tab.pendingUrl && tab.url?.startsWith(sender.origin + '/');
-  };
-  if (!(await current())) return 0;
-  if (!scale) {
-    if (managed && zoom.scope === 'per-tab') {
-      // Without a saved site zoom, Chrome adopts the last tab factor
-      // when returning to per-origin. Clear the temporary factor first.
-      await chrome.tabs.setZoom(id, 0);
-      await chrome.tabs.setZoomSettings(id, { mode:'automatic', scope:'per-origin' });
-    }
-    return 0;
+  if (settings.enabled && settings.pageScale && sender.frameId === 0 && sender.tab?.id) {
+    const zoom = await chrome.tabs.getZoom(sender.tab.id).catch(() => 1);
+    settings.cssZoom = settings.pageScale / (100 * zoom);
   }
-  if (zoom.scope !== 'per-tab') {
-    await chrome.tabs.setZoomSettings(id, { mode:'automatic', scope:'per-tab' });
-  }
-  // Never set a zoom factor in the persistent scope after a navigation.
-  const [samePage, active] = await Promise.all([current(), chrome.tabs.getZoomSettings(id)]);
-  if (!samePage || active.mode !== 'automatic' || active.scope !== 'per-tab') return 0;
-  await chrome.tabs.setZoom(id, scale / 100);
-  return scale;
+  return settings;
 }
 
-chrome.runtime.onMessage.addListener((request, sender, respond) => {
-  if (request?.type !== 'SYNC_PAGE_SCALE' || sender.id !== chrome.runtime.id ||
-      sender.frameId !== 0 || !sender.tab?.id || !(origins.includes(sender.origin) || portals.has(sender.origin))) return;
-  syncPageScale(sender, request.managed === true).then(respond, () => respond(0));
-  return true;
-});
+// Keep titles and the search box in the extension popup. The toolbar icon
+// must still open Settings when the user next clicks it.
+async function openSaved(tab) {
+  if (!tab?.active || !chrome.action.openPopup) throw new Error('저장한 글 팝업을 열 수 없습니다.');
+  const tabId = tab.id;
+  await chrome.action.setPopup({ tabId, popup:'panel.html#saved' });
+  try {
+    await chrome.action.openPopup({ windowId:tab.windowId });
+  } finally {
+    await chrome.action.setPopup({ tabId, popup:chrome.runtime.getManifest().action.default_popup });
+  }
+}
+
+// A numbered list and its posts share the filter, never another gallery or
+// another tab. Do not put the choice in links or the site's own storage.
+function scopeGroup(sender) {
+  if (!sender.tab?.id || sender.frameId !== 0 || sender.origin !== origins[0]) return;
+  const url = new URL(sender.url);
+  const match = url.pathname.match(/^(\/(?:(?:mgallery|mini|person)\/)?board)\/(?:lists|view)\/?$/);
+  const id = url.searchParams.get('id');
+  if (match && id) return match[1] + '/' + id;
+}
 
 // Keep the voice credentials in trusted storage. Page scripts can only request
 // reading preferences and the canonical addresses needed for bookmark icons.
 let saveQueue = Promise.resolve();
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
-  if (sender.id !== chrome.runtime.id || !['READING_STATE', 'SAVE_POST', 'KEEP_LIST', 'OPEN_SAVED'].includes(request?.type)) return;
+  if (sender.id !== chrome.runtime.id || !['READING_STATE', 'SAVE_POST', 'KEEP_LIST', 'KEEP_SCOPE', 'OPEN_SAVED'].includes(request?.type)) return;
   const panel = sender.url?.split('#')[0] === chrome.runtime.getURL('panel.html');
   const embedded = !panel && sender.frameId !== 0;
   const portal = portals.get(sender.origin);
@@ -136,8 +129,8 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (embedded && !((portal === 'dccon' || portal === 'mall') &&
         sender.tab?.url?.startsWith('https://mall.dcinside.com/'))) return;
     if (request.type === 'READING_STATE') {
-      getProfile('reading').then(({ reading }) =>
-        respond({ ok:true, settings:preferences(reading), urls:[] }), () => respond({ ok:false }));
+      getProfile('reading').then(({ reading }) => pageSettings(reading, sender)).then(settings =>
+        respond({ ok:true, settings, urls:[] }), () => respond({ ok:false }));
       return true;
     }
     if (request.type !== 'OPEN_SAVED') return;
@@ -147,8 +140,13 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   }
   const fail = error => respond({ ok: false, error: error.message });
   const key = 'readingTab:' + sender.tab?.id;
+  const scopeKey = key + ':scope';
   if (request.type === 'OPEN_SAVED') {
-    chrome.tabs.create({ url: chrome.runtime.getURL('panel.html') + '#saved' }).then(() => respond({ ok: true }), fail);
+    openSaved(sender.tab).then(() => respond({ ok: true }), fail);
+  } else if (request.type === 'KEEP_SCOPE') {
+    const group = scopeGroup(sender);
+    if (!group || !['all','info','interest'].includes(request.scope)) return;
+    chrome.storage.session.set({ [scopeKey]:{ group, scope:request.scope, time:Date.now() } }).then(() => respond({ ok:true }), fail);
   } else if (request.type === 'KEEP_LIST') {
     if (sender.origin !== origins[0] || !sender.tab?.id) return;
     const context = request.context;
@@ -159,13 +157,17 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
     chrome.storage.session.set({ [key]: context }).then(() => respond({ ok: true }), fail);
   } else if (request.type === 'READING_STATE') {
     getProfile(['reading', 'saved']).then(async ({ reading, saved = [] }) => {
-      const settings = preferences(reading);
+      const settings = await pageSettings(reading, sender);
       if (!settings.enabled) return respond({ ok: true, settings: { enabled: false }, urls: [] });
-      const context = !embedded && sender.origin === origins[0] && sender.tab?.id ? (await chrome.storage.session.get(key))[key] : null;
+      const group = scopeGroup(sender);
+      const session = group ? await chrome.storage.session.get([key, scopeKey]) : {};
+      const context = session[key];
+      const filter = session[scopeKey];
+      const scope = filter && filter.group === group && Date.now() - filter.time < 3600000 ? filter.scope : undefined;
       const current = postURL(sender.url) || sender.url?.split('#')[0];
       const resume = context && Date.now() - context.time < 3600000 &&
         (context.to === current || context.list === current || context.posts.some(post => post.url === current));
-      respond({ ok: true, settings, urls: saved.map(item => item.url), context: resume ? context : null });
+      respond({ ok: true, settings, scope, urls: saved.map(item => item.url), context: resume ? context : null });
     }).catch(fail);
   } else {
     saveQueue = saveQueue.then(async () => {
@@ -178,7 +180,7 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   return true;
 });
 
-chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove('readingTab:' + id));
+chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove(['readingTab:' + id, 'readingTab:' + id + ':scope']));
 
 onReadingChange(changes => {
   if (changes.reading && !changes.reading.newValue?.enabled) {

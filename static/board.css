@@ -55,6 +55,29 @@ html[data-dcr-theme] #top.dcwrap {
   }
 }
 
+/* DC inserts this layer beside the player iframe inside the post. Center it
+   over that player and leave the inline display toggle and copy handler alone. */
+html[data-dcr-theme] .dcwrap .write_div .MovieshareBox {
+  inset:0 !important; margin:auto; box-sizing:border-box;
+  width:min(450px,100% - 16px); height:fit-content; max-height:min(100%,var(--dcr-vh) - 16px);
+  overflow:auto; overscroll-behavior:contain; border:1px solid var(--edge); border-radius:8px;
+  background:var(--paper); color:var(--text); box-shadow:0 8px 32px #0004;
+  font:400 13px/1.5 var(--font);
+  .pop_head { height:44px; padding:0 44px 0 16px; background:var(--paper) }
+  .pop_head h3 { color:var(--ink); font:600 15px/44px var(--font) }
+  .poply_whiteclose { top:13px; right:14px; line-height:0 }
+  .source_share .inner { padding:0 16px 8px }
+  .source_share_in {
+    display:block; box-sizing:border-box; width:100%; height:82px; resize:vertical; overflow-y:auto;
+    background:var(--surface); color:var(--ink); border:1px solid var(--edge); border-radius:4px;
+    font:400 13px/1.5 var(--font);
+  }
+  .infotxt { padding:0 16px 14px; color:var(--mute); font-size:13px }
+  .btn_box { border-color:var(--line); padding:12px 0 }
+  .movie_copy { font:600 13px var(--font) }
+}
+html[data-dcr-theme=light] .MovieshareBox .movie_share_close { filter:brightness(.35) }
+
 /* Fixed nicknames use a label or a read-only field. Replies can be mounted
    outside the main comment form after the page has loaded. */
 html[data-dcr-theme] #top.dcwrap :is(.view_comment,.comment_wrap,.cmt_write_box,.reply_box) {
@@ -91,7 +114,16 @@ html[data-dcr-theme] #top.dcwrap .cmt_write_box {
     width:min(640px,100%); box-sizing:border-box; border:1px solid var(--edge) !important;
     background:var(--paper) !important; box-shadow:0 4px 16px #0002;
   }
-  .dcconlayer.edit {
+}
+
+/* The same picker is moved between a comment form and the post toolbar.
+   Keep the native layer's position and click targets in both locations. */
+html[data-dcr-theme] {
+  #div_con.pop_wrap:has(> .dcconlayer.edit) {
+    max-width:calc(var(--dcr-vw) - var(--nav) - 2 * var(--gutter)); box-sizing:border-box;
+    background:var(--paper) !important; color:var(--text) !important; border-color:var(--edge) !important;
+  }
+  :is(#top.dcwrap .cmt_write_box,#div_con) .dcconlayer.edit {
     max-width:100%; color:var(--text) !important;
     .dccon_list_wrap, .doublecon_wrap, .dccon_list_wrap > .inner,
     .dccon_tab_btnbox, .tab_btnlist, .tab_btnlist > li, .btn_dccon_prev, .btn_dccon_next {
@@ -136,6 +168,32 @@ html[data-dcr-theme] #top.dcwrap .cmt_write_box {
       border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(135deg);
     }
     .dccon_list_paging .icon_next { transform:rotate(-45deg) }
+    .dccon_list_box.setting {
+      background:var(--paper); color:var(--text); padding:16px; overflow-x:auto; overscroll-behavior:contain;
+      .pop_dccon_tit { color:var(--ink) !important }
+      .dccon_use, .dccon_use :is(.select_area,.option_box,.option_box li) {
+        color:var(--text) !important; background:var(--surface) !important; border-color:var(--edge) !important;
+      }
+      .table_head, .dccon_storage_table, .dccon_storage_table :is(th,td) {
+        color:var(--text) !important; border-color:var(--line) !important;
+      }
+      .dccon_storage_table th { color:var(--mute) !important; background:var(--surface) }
+      .dccon_storage_table td :is(p,span,a), .storage_name { color:var(--text) !important }
+      .dccon_storage_table :is(.ui-sortable-helper,.sortable-placeholder,tr:hover) { background:var(--hover) }
+      .package_check { accent-color:var(--accent) }
+      .dccon_infobox { background:var(--surface); border:1px solid var(--line); border-radius:5px }
+      .dccon_infobox, .dccon_infobox p { color:var(--mute) !important }
+      /* Summernote also defines .close, with a float and 20% opacity. */
+      .btn_box .close {
+        float:none; opacity:1; min-width:76px; height:31px; border:1px solid var(--edge);
+        background:var(--paper) !important; color:var(--text) !important; font:500 13px var(--font);
+      }
+    }
+  }
+  &[data-dcr-theme=dark] #div_con .dcconlayer.edit {
+    .icon_moving, .btn_dccon_setting.on .icon_dccon_setting, .btn_dccon_hot.on .icon_dccon_hot {
+      filter:brightness(2.6) saturate(.8);
+    }
   }
 }
 
@@ -185,7 +243,7 @@ html[data-dcr-theme] #top.dcwrap {
   :is(.memo_sel,.umome_wrap) ~ .pop_wrap:has(> .txtmark_colorset) {
     --start:calc(var(--nav) + var(--column));
     position:fixed !important; inset:0 0 0 var(--start) !important; margin:auto !important;
-    width:min(480px,100% - var(--start) - 24px); height:fit-content; max-height:calc(100dvh - 24px);
+    width:min(480px,100% - var(--start) - 24px); height:fit-content; max-height:calc(var(--dcr-vh) - 24px);
     overflow:auto; overscroll-behavior:contain; box-sizing:border-box; white-space:normal;
     color:var(--text) !important; background:var(--paper) !important; border:1px solid var(--edge) !important;
     border-radius:8px; box-shadow:0 10px 42px #0003,0 2px 8px #0002;

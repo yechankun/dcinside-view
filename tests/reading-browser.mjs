@@ -932,6 +932,75 @@ async function checkGalleryLayers(panel) {
   await page.close();
 }
 
+async function checkArticleActions(panel) {
+  const page = await context.newPage();
+  const edit = base + 'modify/?id=tech&no=1';
+  const buttons = `<div class="view_bottom_btnbox clear"><div class="fl"><button>전체글</button></div>
+    <div class="fr"><button class="btn_grey modify" onclick="location.href='${edit}'">수정</button>
+    <button class="btn_grey cancle">삭제</button><button class="btn_blue write">글쓰기</button></div></div>`;
+  const lower = '<article><div id="bottom_listwrap"><div class="gall_listwrap"><table class="gall_list"><tbody>' +
+    row(1, '키보드 가이드', 9, 1030, 4) + row(4, '키보드 질문', 1, 301, 2) + '</tbody></table></div></div></article>';
+  await page.route(base + 'view/**', route => route.fulfill({ contentType:'text/html; charset=utf-8',
+    body:'<!doctype html><div class="dcwrap view_wrap" id="top">' + navigation + '<main id="container"><section><article>' +
+      article.replace('가이드 본문','본문 1') + '<div class="comment_wrap" data-post="1">댓글 1</div>' +
+      buttons + '</article>' + lower + '</section></main></div>' }));
+  await page.route(base + 'modify/**', route => route.fulfill({ contentType:'text/html', body:'<p>mock editor</p>' }));
+  await panel.selectOption('#pageScale', '90');
+  await page.goto(base + 'lists/?id=tech');
+  await page.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(page, 1);
+  const check = async root => {
+    assert.equal(await root.locator('.view_bottom_btnbox .fr button:visible').count(), 3);
+    assert.ok(await root.locator('#bottom_listwrap').isHidden());
+    assert.ok(await page.locator('.dcr-entries').isVisible());
+  };
+  await check(pane(page));
+  assert.equal(await pane(page).locator('html').evaluate(el => getComputedStyle(el).zoom), '1');
+  await page.reload();
+  await page.waitForSelector('[data-dcr-split] .dcr-entries');
+  await check(page);
+  await page.goto(base + 'lists/?id=tech');
+  await page.click('tr[data-no="1"] .gall_tit a:first-child');
+  await ready(page, 1);
+  // The child frame reports unscaled CSS pixels. Hit the visible center in
+  // the parent viewport, checking that zoom hasn't shifted the click target.
+  const frame = await page.locator('.dcr-pane-body > iframe').boundingBox();
+  const point = await pane(page).locator('.view_bottom_btnbox .modify').evaluate(button => {
+    const r = button.getBoundingClientRect();
+    return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight];
+  });
+  await page.mouse.click(frame.x + frame.width * point[0], frame.y + frame.height * point[1]);
+  await page.waitForURL(edit);
+  assert.equal(await page.textContent('p'), 'mock editor');
+  await page.close();
+  await panel.selectOption('#pageScale', '0');
+}
+
+async function checkPagedFilters() {
+  const url = base + 'lists/?id=tech';
+  const page = await open(url);
+  const pressed = scope => page.waitForSelector('[data-scope=' + scope + '][aria-pressed=true]');
+  await page.click('[data-scope=info]');
+  await page.goto(url + '&page=2');
+  await pressed('info');
+  assert.equal(await page.locator('tr[data-no]:visible').count(), 2);
+  await page.click('[data-scope=interest]');
+  await page.goto(url + '&page=3');
+  await pressed('interest');
+  assert.equal(await page.locator('tr[data-no]:visible').count(), 2);
+  const other = await open(url + '&page=4');
+  await other.waitForSelector('[data-scope=all][aria-pressed=true]');
+  await other.close();
+  await page.goto(base + 'lists/?id=other&page=2');
+  await pressed('all');
+  await page.goto(url);
+  await pressed('interest');
+  await page.click('.dcr-reset');
+  await page.goto(url + '&page=2');
+  await pressed('all');
+  await page.close();
+}
+
 async function checkPageScale(panel) {
   const urls = ['https://enter.dcinside.com/', 'https://event.dcinside.com/', 'https://enter.dcinside.com/other'];
   const pages = await Promise.all(urls.map(open));
@@ -939,33 +1008,42 @@ async function checkPageScale(panel) {
     const tabs = await chrome.tabs.query({});
     return urls.map(url => tabs.find(tab => tab.url === url).id);
   }, urls);
-  const expectZoom = (scope, factors) => panel.waitForFunction(async ({ ids, scope, factors }) => {
-    for (const [i, id] of ids.entries()) {
-      if ((await chrome.tabs.getZoomSettings(id)).scope !== (i === 2 ? 'per-origin' : scope)) return false;
-      if (Math.abs(await chrome.tabs.getZoom(id) - factors[i]) > 0.001) return false;
+  const expectZoom = async (target, native = [0.8, 1, 0.8]) => {
+    for (const [i, page] of pages.entries()) {
+      const factor = target && i !== 2 ? target / native[i] : 1;
+      // The settings popup and the other test tabs can leave this one in
+      // the background, where requestAnimationFrame may be suspended.
+      await page.waitForFunction(k => Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom) - k) < .001,
+        factor, { polling:75 });
     }
-    return true;
-  }, { ids, scope, factors });
+    const browser = await panel.evaluate(ids => Promise.all(ids.map(async id => [
+      (await chrome.tabs.getZoomSettings(id)).scope, await chrome.tabs.getZoom(id),
+    ])), ids);
+    browser.forEach(([scope, factor], i) => {
+      assert.equal(scope, 'per-origin');
+      assert.ok(Math.abs(factor - native[i]) < .001);
+    });
+  };
   // Only one origin has a saved zoom in this disposable test profile.
   await panel.evaluate(id => chrome.tabs.setZoom(id, 0.8), ids[0]);
   assert.equal(await panel.inputValue('#pageScale'), '0');
   await panel.click('#enabled');
   await pages[0].waitForSelector('[data-dcr-theme]');
-  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await expectZoom(0);
   await panel.selectOption('#pageScale', '90');
-  await expectZoom('per-tab', [0.9, 0.9, 0.8]);
+  await expectZoom(.9);
   await pages[0].reload();
-  await expectZoom('per-tab', [0.9, 0.9, 0.8]);
+  await expectZoom(.9);
   await panel.selectOption('#pageScale', '0');
-  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await expectZoom(0);
   await panel.selectOption('#pageScale', '110');
-  await expectZoom('per-tab', [1.1, 1.1, 0.8]);
+  await expectZoom(1.1);
   await panel.click('#enabled');
-  await expectZoom('per-origin', [0.8, 1, 0.8]);
+  await expectZoom(0);
   await panel.evaluate(id => chrome.tabs.setZoom(id, 0), ids[0]);
   await panel.click('#enabled');
   await panel.selectOption('#pageScale', '0');
-  await expectZoom('per-origin', [1, 1, 1]);
+  await expectZoom(0, [1, 1, 1]);
   await panel.click('#enabled');
   await Promise.all(pages.map(page => page.close()));
 }
@@ -996,6 +1074,7 @@ try {
   const panel = await open(panelURL);
   await checkPageScale(panel);
   await panel.click('#enabled');
+  await checkArticleActions(panel);
   await checkGalleryLayers(panel);
   await panel.click('#enabled');
   const list = await open(base + 'lists/?id=tech');
@@ -1051,6 +1130,7 @@ try {
   await panel.fill('#interest', '키 보 드, ABC');
   await list.waitForSelector('tr[data-dcr-interest]');
   assert.deepEqual(await rows(), [4, 1]);
+  await checkPagedFilters();
   await list.click('[data-scope=all]');
   await panel.fill('#exclude', '스포');
   await list.waitForSelector('.dcr-excluded');
@@ -1247,15 +1327,21 @@ try {
   await list.keyboard.press('Escape');
   assert.equal(await list.isVisible('[data-dcr-rail]'), false);
   await list.click('.dcr-menu');
-  const openLibrary = context.waitForEvent('page');
+  const tabsBefore = context.pages().length;
+  await list.bringToFront();
   await list.click('.dcr-open-saved');
-  const library = await openLibrary;
-  await library.waitForSelector('#saved a');
-  assert.equal(await library.getAttribute('#saved a', 'href'), link(1));
-  await library.click('#saved button');
-  await library.waitForSelector('#saved a', { state: 'detached' });
+  await panel.waitForFunction(async url => {
+    const popups = await chrome.runtime.getContexts({ contextTypes:['POPUP'] });
+    const [tab] = await chrome.tabs.query({ active:true, currentWindow:true });
+    return popups.some(p => p.documentUrl === url + '#saved') &&
+      await chrome.action.getPopup({ tabId:tab.id }) === url;
+  }, panelURL, { polling:75 });
+  assert.equal(context.pages().length, tabsBefore);
+  await panel.bringToFront();
+  await panel.click('#savedTab');
+  await panel.click('#saved button');
   await panel.waitForFunction(() => document.getElementById('count').textContent === '0');
-  await library.close();
+  await panel.click('#settingsTab');
   await list.bringToFront();
   assert.equal(await list.isVisible('[data-dcr-rail]'), false);
   // Disabling the reader while a post is open restores both the list URL

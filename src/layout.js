@@ -49,7 +49,7 @@ function move(node, parent, undo) {
   undo.push(() => slot.replaceWith(node));
 }
 
-function navigation(root, undo) {
+function navigation(root, undo, notify) {
   const header = root.querySelector(':scope > .dcheader');
   if (!header) return;
   const rail = element('aside');
@@ -92,10 +92,11 @@ function navigation(root, undo) {
   }
   const saved = control('saved', '저장한 글 열기', 'dcr-open-saved');
   saved.append('저장한 글');
-  saved.onclick = event => {
+  saved.onclick = async event => {
     if (!event.isTrusted) return;
     if (root.hasAttribute('data-dcr-menu')) open(false);
-    chrome.runtime.sendMessage({ type: 'OPEN_SAVED' }).catch(() => {});
+    const result = await chrome.runtime.sendMessage({ type:'OPEN_SAVED' }).catch(() => null);
+    if (!result?.ok) notify('팝업을 열 수 없습니다. 디시뷰 확장 아이콘에서 저장한 글을 선택해 주세요.');
   };
   rail.append(saved);
   move(header.querySelector('.btn_visit'), rail, undo);
@@ -127,6 +128,7 @@ function navigation(root, undo) {
     home.setAttribute('data-wordmark', '');
   }
   const quickSave = control('saved', '저장한 글 열기', 'dcr-quick-saved');
+  for (const button of [saved, quickSave]) button.setAttribute('aria-haspopup', 'dialog');
   quickSave.onclick = saved.onclick;
   mast.append(menu, home, quickSave);
   const close = control('close', '탐색 메뉴 닫기', 'dcr-close-nav');
@@ -353,11 +355,11 @@ function stackNotices(body, undo) {
   });
 }
 
-export function mountNavigation() {
+export function mountNavigation(notify) {
   const root = document.querySelector('.dcwrap');
   if (!root) return;
   const undo = [];
-  navigation(root, undo);
+  navigation(root, undo, notify);
   categoryMenu(root, undo);
   return () => { for (const restore of undo.reverse()) restore(); };
 }

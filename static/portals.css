@@ -2,7 +2,7 @@
    mall.dcinside.com is a frame host. Its catalog lives on dccon. */
 html[data-dcr-theme][data-dcr-portal] {
   &[data-dcr-portal=mall] :is(body,iframe.mainContents) {
-    margin:0; border:0; min-width:0 !important; width:100%; height:100dvh; display:block; background:var(--paper);
+    margin:0; border:0; min-width:0 !important; width:100%; height:var(--dcr-vh); display:block; background:var(--paper);
   }
   #top.dcwrap #container { padding-bottom:44px }
   /* Some product search pages render their footer outside .dcwrap. */
@@ -285,37 +285,6 @@ html[data-dcr-theme] #top.dcwrap #container.dccon {
     .rcont_top .option_sort { flex:1 }
     .dccon_cont .align { flex-wrap:wrap }
     .tabbox_btn .btn_tab { font-size:12px; padding:0 7px }
-  }
-}
-
-html[data-dcr-theme][data-dcr-portal=dccon] #package_detail.pop_wrap {
-  position:fixed !important; top:50% !important; left:calc(50% + var(--nav) / 2) !important;
-  transform:translate(-50%,-50%); margin:0 !important; width:686px; max-width:calc(100vw - var(--nav) - 32px);
-  max-height:90dvh; overflow:auto; z-index:1010; background:var(--paper); border:1px solid var(--edge);
-  border-radius:9px; box-shadow:0 14px 54px #0004,0 0 0 150vmax #0005; scrollbar-width:thin;
-  .dccon_popinfo, .pop_head, .info_viewbox, .dccon_list_wrap, .dccon_list_box, .dccon_list {
-    width:auto; height:auto; background:var(--paper); color:var(--text); border-color:var(--line);
-  }
-  .pop_head h3, .font_blue, .inner_txt { color:var(--ink) }
-  .info_viewbox { display:flex; min-height:0 }
-  .info_viewimg { flex:none; background:var(--paper) }
-  .info_viewtxt, .dccon_infobox { width:auto; flex:1; min-width:0; background:var(--surface); color:var(--text); border-color:var(--line) }
-  .inner_info a { color:var(--accent) }
-  .tbox, .makeday { color:var(--mute); border-color:var(--edge); background:none }
-  .dccon_list_box { max-height:40dvh; overflow:auto; scrollbar-width:thin }
-  .dccon_list { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:7px; padding:12px; margin:0 }
-  .dccon_list::after { display:none }
-  .dccon_list li, .img_dccon { margin:0; padding:0; width:auto; height:auto; min-width:0; background:none }
-  .img_dccon :is(img,video) { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; border-radius:4px }
-  .btn_report {
-    display:block; float:none; position:static; margin:8px 12px 10px auto;
-    background:var(--paper); border-color:var(--edge); color:var(--text);
-  }
-  .dccon_infobox { padding:12px 16px }
-  @media(max-width:550px) {
-    .info_viewimg { display:none }
-    .info_viewtxt { height:auto; min-height:100px }
-    .dccon_list { grid-template-columns:repeat(3,minmax(0,1fr)) }
   }
 }
 
