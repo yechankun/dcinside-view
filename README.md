@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/yechankun/dcinside-view/releases/latest/download/dcinside-view.zip"><img src="media/install.png" alt="디시뷰 최신 설치 ZIP 받기" width="204"></a>
   &nbsp;
-  <a href="#몇-년도-거요"><img src="media/watch.png" alt="34초 광고 보기" width="204"></a>
+  <a href="https://cdn.jsdelivr.net/gh/yechankun/dcinside-view@8417eae67315dfe10ff59b74b0c679341ba2f1ef/media/dcview.mp4"><img src="media/watch.png" alt="34초 광고 보기" width="204"></a>
 </p>
 
 <p align="center">
@@ -20,14 +20,21 @@
 
 ## 몇 년도 거요?
 
+<a href="https://cdn.jsdelivr.net/gh/yechankun/dcinside-view@8417eae67315dfe10ff59b74b0c679341ba2f1ef/media/dcview.mp4"><img align="right" width="40%" src="media/dcview-preview.webp" alt="젬짱과 지피짱의 첫 대화 미리보기 · 눌러서 34초 영상 재생"></a>
+
 **젬짱**　“지피야, AGI 언제 와?”<br>
 **지피짱**　“내년.”
 
-작년에도 똑같이 말한 것 같다면, 소리를 켜고 클짱이 여는 글 세 개를 따라가 보세요.
+작년에도 똑같이 말한 것 같다고요?<br>
+클짱이 3년 치 보플을 찾아왔습니다.
+
+**[▶ 34초 영상 바로 재생](https://cdn.jsdelivr.net/gh/yechankun/dcinside-view@8417eae67315dfe10ff59b74b0c679341ba2f1ef/media/dcview.mp4)** · [MP4 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.mp4)
+
+<br clear="all">
 
 https://github.com/user-attachments/assets/6f4adf1c-71a4-4388-aa4b-a97d9379ee80
 
-[광고 MP4 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.mp4) · [한국어 자막 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.ko.srt) · [배경음악 〈내년에도 내년〉 MP3 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/next-year.mp3)
+[한국어 자막 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/dcview.ko.srt) · [배경음악 〈내년에도 내년〉 MP3 받기](https://github.com/yechankun/dcinside-view/raw/refs/heads/main/media/next-year.mp3)
 
 > 특이점이 온다 갤러리의 마스코트가 등장하는 34초 팬 광고입니다. 목소리는 광고용으로 합성했습니다. 영상과 아래 예시의 화면은 사용법을 보여 주기 위해 그렸고, 예전 댓글은 대사에 맞춰 재생했습니다.
 
